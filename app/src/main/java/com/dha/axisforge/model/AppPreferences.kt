@@ -210,6 +210,7 @@ object AppPreferences {
             "fps_trigger", "fps_sens_x", "fps_sens_y", "fps_resistance",
             "fps_resistance_off", "fps_resistance_y", "fps_resistance_off_y",
             "fps_edge_reset_mode", "fps_cursor_restore_mode", "mouse_polling_rate", "joy_delay",
+            "fps_ads_enabled", "fps_ads_key", "fps_ads_mode", "fps_ads_sens_x", "fps_ads_sens_y",
             "joy_key_up", "joy_key_down", "joy_key_left", "joy_key_right",
             "joy_opposite_cancellation", "hide_overlay_key", "hide_overlay_posx",
             "hide_overlay_posy", "mapper_toggle_key"
@@ -245,6 +246,7 @@ object AppPreferences {
             "fps_trigger", "fps_sens_x", "fps_sens_y", "fps_resistance",
             "fps_resistance_off", "fps_resistance_y", "fps_resistance_off_y",
             "fps_edge_reset_mode", "fps_cursor_restore_mode", "mouse_polling_rate", "joy_delay",
+            "fps_ads_enabled", "fps_ads_key", "fps_ads_mode", "fps_ads_sens_x", "fps_ads_sens_y",
             "joy_key_up", "joy_key_down", "joy_key_left", "joy_key_right",
             "joy_opposite_cancellation", "hide_overlay_key", "hide_overlay_posx",
             "hide_overlay_posy", "mapper_toggle_key", "slot_name", "slot_switch_key"
@@ -277,18 +279,25 @@ object AppPreferences {
     // --- Export / Import JSON (standard format: app, settings, keyPositions, keyPositions2, ...) ---
     private val JSON_ARRAY_KEYS = setOf("positions", "auto_taps", "macros", "radials", "release_taps")
     private val JSON_STRING_KEYS = setOf(
-        "slot_name", "slot_switch_key", "fps_trigger", "hide_overlay_key", "mapper_toggle_key",
+        "slot_name", "slot_switch_key", "fps_trigger", "fps_ads_key", "hide_overlay_key", "mapper_toggle_key",
         "joy_key_up", "joy_key_down", "joy_key_left", "joy_key_right"
     )
     private val JSON_FLOAT_KEYS = setOf(
         "fps_sens_x", "fps_sens_y", "fps_resistance", "fps_resistance_y",
+        "fps_ads_sens_x", "fps_ads_sens_y",
         "hide_overlay_posx", "hide_overlay_posy"
     )
-    private val JSON_BOOL_KEYS = setOf("fps_resistance_off", "fps_resistance_off_y", "joy_opposite_cancellation")
-    private val JSON_INT_KEYS = setOf("fps_edge_reset_mode", "fps_cursor_restore_mode", "mouse_polling_rate", "joy_delay")
+    private val JSON_BOOL_KEYS = setOf(
+        "fps_resistance_off", "fps_resistance_off_y", "joy_opposite_cancellation",
+        "fps_invert_x", "fps_invert_y", "fps_ads_enabled"
+    )
+    private val JSON_INT_KEYS = setOf(
+        "fps_edge_reset_mode", "fps_cursor_restore_mode", "mouse_polling_rate", "joy_delay",
+        "fps_ads_mode"
+    )
     private val SETTINGS_BOOL_KEYS = setOf(
-        "shift_wasd_mode", "show_fps", "show_mapping_name", "random_mode",
-        "bubble_hidden", "hints_visible", "pointer_location", "cursor_area_limit"
+        "shift_wasd_mode", "show_fps", "show_mapping_name", "show_battery_temp", "show_ram", "show_cpu",
+        "fps_only_crosshair", "random_mode", "bubble_hidden", "hints_visible", "pointer_location", "cursor_area_limit"
     )
     private val SETTINGS_FLOAT_KEYS = setOf("bubble_x_ratio", "bubble_y_ratio")
 
@@ -800,6 +809,13 @@ object AppPreferences {
         enginePrefs(context).edit().putBoolean(KeyPositionManager.settingKey("show_cpu", pkg), enabled).apply()
     }
 
+    fun getFpsOnlyCrosshair(context: Context, pkg: String): Boolean =
+        enginePrefs(context).getBoolean(KeyPositionManager.settingKey("fps_only_crosshair", pkg), false)
+
+    fun setFpsOnlyCrosshair(context: Context, pkg: String, enabled: Boolean) {
+        enginePrefs(context).edit().putBoolean(KeyPositionManager.settingKey("fps_only_crosshair", pkg), enabled).apply()
+    }
+
     data class LaunchOptions(
         val disableAutoBrightness: Boolean = false,
         val enableDnd: Boolean = false,
@@ -1097,7 +1113,12 @@ object AppPreferences {
             edgeResetMode = kp.getInt(KeyPositionManager.fpsEdgeResetModeKey(pkg, slot), 0),
             mousePollingRate = kp.getInt(KeyPositionManager.mousePollingRateKey(pkg, slot), 250),
             resistanceRatioY = resistY,
-            cursorRestoreMode = kp.getInt(KeyPositionManager.fpsCursorRestoreModeKey(pkg, slot), 0).coerceIn(0, 1)
+            cursorRestoreMode = kp.getInt(KeyPositionManager.fpsCursorRestoreModeKey(pkg, slot), 0).coerceIn(0, 1),
+            adsEnabled = kp.getBoolean(KeyPositionManager.slotKey(pkg, "fps_ads_enabled", slot), false),
+            adsTriggerKey = kp.getString(KeyPositionManager.slotKey(pkg, "fps_ads_key", slot), "BTN_RIGHT") ?: "BTN_RIGHT",
+            adsMode = kp.getInt(KeyPositionManager.slotKey(pkg, "fps_ads_mode", slot), 0).coerceIn(0, 2),
+            adsSensitivityX = kp.getFloat(KeyPositionManager.slotKey(pkg, "fps_ads_sens_x", slot), 0.6f),
+            adsSensitivityY = kp.getFloat(KeyPositionManager.slotKey(pkg, "fps_ads_sens_y", slot), 0.6f)
         )
 
         val joyCfg = JoystickConfig(

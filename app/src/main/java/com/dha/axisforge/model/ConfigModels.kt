@@ -97,7 +97,12 @@ data class FpsCameraConfig(
     val edgeResetMode: Int = 0,
     val mousePollingRate: Int = 250,
     val resistanceRatioY: Float = 0.0f,
-    val cursorRestoreMode: Int = 0
+    val cursorRestoreMode: Int = 0,
+    val adsEnabled: Boolean = false,
+    val adsTriggerKey: String = "BTN_RIGHT",
+    val adsMode: Int = 0, // 0=Hold, 1=Toggle, 2=Hybrid
+    val adsSensitivityX: Float = 0.6f,
+    val adsSensitivityY: Float = 0.6f
 ) : Parcelable {
 
     fun toJson(): JSONObject = JSONObject().apply {
@@ -119,6 +124,11 @@ data class FpsCameraConfig(
         put("edgeResetMode", edgeResetMode)
         put("mousePollingRate", mousePollingRate)
         put("cursorRestoreMode", cursorRestoreMode)
+        put("adsEnabled", adsEnabled)
+        put("adsTriggerKey", adsTriggerKey)
+        put("adsMode", adsMode)
+        put("adsSensitivityX", adsSensitivityX.toDouble())
+        put("adsSensitivityY", adsSensitivityY.toDouble())
     }
 
     override fun describeContents(): Int = 0
@@ -139,6 +149,11 @@ data class FpsCameraConfig(
         dest.writeInt(mousePollingRate)
         dest.writeFloat(resistanceRatioY)
         dest.writeInt(cursorRestoreMode)
+        dest.writeInt(if (adsEnabled) 1 else 0)
+        dest.writeString(adsTriggerKey)
+        dest.writeInt(adsMode)
+        dest.writeFloat(adsSensitivityX)
+        dest.writeFloat(adsSensitivityY)
     }
 
     companion object {
@@ -167,7 +182,12 @@ data class FpsCameraConfig(
                 edgeResetMode = edgeMode,
                 mousePollingRate = json.optInt("mousePollingRate", 250),
                 resistanceRatioY = resistY,
-                cursorRestoreMode = json.optInt("cursorRestoreMode", 0).coerceIn(0, 1)
+                cursorRestoreMode = json.optInt("cursorRestoreMode", 0).coerceIn(0, 1),
+                adsEnabled = json.optBoolean("adsEnabled", false),
+                adsTriggerKey = json.optString("adsTriggerKey", "BTN_RIGHT"),
+                adsMode = json.optInt("adsMode", 0).coerceIn(0, 2),
+                adsSensitivityX = json.optDouble("adsSensitivityX", 0.6).toFloat(),
+                adsSensitivityY = json.optDouble("adsSensitivityY", 0.6).toFloat()
             )
         }
 
@@ -188,7 +208,12 @@ data class FpsCameraConfig(
                 edgeResetMode = source.readInt(),
                 mousePollingRate = source.readInt(),
                 resistanceRatioY = source.readFloat(),
-                cursorRestoreMode = source.readInt()
+                cursorRestoreMode = source.readInt(),
+                adsEnabled = source.readInt() != 0,
+                adsTriggerKey = source.readString() ?: "BTN_RIGHT",
+                adsMode = source.readInt().coerceIn(0, 2),
+                adsSensitivityX = source.readFloat(),
+                adsSensitivityY = source.readFloat()
             )
 
             override fun newArray(size: Int): Array<FpsCameraConfig?> = arrayOfNulls(size)

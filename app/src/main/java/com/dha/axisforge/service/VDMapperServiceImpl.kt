@@ -88,6 +88,8 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
 
     // Virtual mouse & FPS Aim state
     @Volatile private var fpsMode = false
+    @Volatile private var adsActive = false
+    private var adsDownTimeMs = 0L
     @Volatile private var mouseDown = false
     @Volatile private var mouseX = 540f
     @Volatile private var mouseY = 1200f
@@ -249,6 +251,8 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
         active = false
         physicalTouching = false
         touchWarningActive = false
+        adsActive = false
+        adsDownTimeMs = 0L
         handler.removeCallbacks(resumeAfterTouchRunnable)
         handler.removeCallbacks(regrabRunnable)
         handler.removeCallbacks(imeCheckRunnable)
@@ -557,6 +561,8 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
         if (fpsMode == enabled) return
         fpsMode = enabled
         if (!fpsMode) {
+            adsActive = false
+            adsDownTimeMs = 0L
             liftAimPointer()
             if (profile.fpsCamera.cursorRestoreMode == 0) {
                 mouseX = screenWidth / 2f
@@ -855,6 +861,38 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
             return
         }
 
+        // Track ADS sensitivity state alongside normal key dispatch when in FPS Look
+        val fpsCfg = profile.fpsCamera
+        if (fpsMode && fpsCfg.enabled && fpsCfg.adsEnabled &&
+            fpsCfg.adsTriggerKey.isNotEmpty() &&
+            EvdevKeyMapper.normalize(fpsCfg.adsTriggerKey) == key
+        ) {
+            when (fpsCfg.adsMode) {
+                0 -> { // Hold
+                    adsActive = pressed
+                    adsDownTimeMs = 0L
+                }
+                1 -> { // Toggle
+                    if (pressed) adsActive = !adsActive
+                    adsDownTimeMs = 0L
+                }
+                2 -> { // Hybrid (quick tap < 250ms = Toggle, hold >= 250ms = Hold)
+                    if (pressed) {
+                        if (adsActive) {
+                            adsActive = false
+                            adsDownTimeMs = 0L
+                        } else {
+                            adsActive = true
+                            adsDownTimeMs = SystemClock.uptimeMillis()
+                        }
+                    } else if (adsActive && adsDownTimeMs > 0L && (SystemClock.uptimeMillis() - adsDownTimeMs) >= 250L) {
+                        adsActive = false
+                        adsDownTimeMs = 0L
+                    }
+                }
+            }
+        }
+
         // Auto-tap keys
         profile.autoTaps.firstOrNull { EvdevKeyMapper.normalize(it.key) == key }?.let { at ->
             if (pressed) {
@@ -977,8 +1015,10 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
         val cfg = profile.fpsCamera
         ensureAimDown()
 
-        val sensX = cfg.sensitivity * cfg.sensitivityX
-        val sensY = cfg.sensitivity * cfg.sensitivityY
+        val baseSensX = if (cfg.adsEnabled && adsActive) cfg.adsSensitivityX else cfg.sensitivityX
+        val baseSensY = if (cfg.adsEnabled && adsActive) cfg.adsSensitivityY else cfg.sensitivityY
+        val sensX = cfg.sensitivity * baseSensX
+        val sensY = cfg.sensitivity * baseSensY
         val invX = if (cfg.invertX) -1f else 1f
         val invY = if (cfg.invertY) -1f else 1f
         val resX = cfg.resistanceRatio

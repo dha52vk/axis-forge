@@ -137,6 +137,7 @@ class FloatingOverlayService : Service() {
     private var lastCursorX = -1f
     private var lastCursorY = -1f
     private var lastCursorVisible = false
+    private var lastFpsModeActive = false
     private var cursorChoreoRunning = false
     private var crosshairView: View? = null
     private var hudStatusBar: LinearLayout? = null
@@ -189,6 +190,10 @@ class FloatingOverlayService : Service() {
                         val x = ((vmPacked ushr 32) and 0x7fffffffL).toInt()
                         val cursorShouldShow = !fpsMode || menuView != null || editMode
                         updateCursorPosition(x, y, cursorShouldShow)
+                        if (lastFpsModeActive != fpsMode) {
+                            lastFpsModeActive = fpsMode
+                            updateCrosshairVisibility()
+                        }
                     }
                 }
             }
@@ -2505,193 +2510,529 @@ class FloatingOverlayService : Service() {
 
     private fun showFpsConfigDialog(pos: KeyPositionManager.KeyPosition) {
         val ctx = dialogContext()
+        val loc = localizedContext()
         val kp = AppPreferences.keyPositionsPrefs(this)
+        val mediumType = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        val decimalType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+
         var triggerKey = kp.getString(KeyPositionManager.fpsTriggerKey(targetPackage, activeSlot), "KEY_RIGHT_MOUSE") ?: "KEY_RIGHT_MOUSE"
         var chosenSize = resolveWidgetSizePx(pos, dp(56)).coerceIn(dp(32), 240)
-        val scroll = ScrollView(ctx)
-        val layout = LinearLayout(ctx).apply {
+        var invX = kp.getBoolean(KeyPositionManager.slotKey(targetPackage, "fps_invert_x", activeSlot), false)
+        var invY = kp.getBoolean(KeyPositionManager.slotKey(targetPackage, "fps_invert_y", activeSlot), false)
+        var adsEnabled = kp.getBoolean(KeyPositionManager.slotKey(targetPackage, "fps_ads_enabled", activeSlot), false)
+        var adsKey = kp.getString(KeyPositionManager.slotKey(targetPackage, "fps_ads_key", activeSlot), "BTN_RIGHT") ?: "BTN_RIGHT"
+        var adsMode = kp.getInt(KeyPositionManager.slotKey(targetPackage, "fps_ads_mode", activeSlot), 0).coerceIn(0, 2)
+        var resXOn = !kp.getBoolean(KeyPositionManager.fpsResistanceOffKey(targetPackage, activeSlot), false)
+        var resYOn = !kp.getBoolean(KeyPositionManager.fpsResistanceOffYKey(targetPackage, activeSlot), true)
+        var fpsOnlyCrosshair = AppPreferences.getFpsOnlyCrosshair(this, targetPackage)
+        var edgeMode = kp.getInt(KeyPositionManager.fpsEdgeResetModeKey(targetPackage, activeSlot), 0).coerceIn(0, 2)
+        var restoreMode = kp.getInt(KeyPositionManager.fpsCursorRestoreModeKey(targetPackage, activeSlot), 0).coerceIn(0, 1)
+
+        val root = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
+            background = makeCardBg(BG_SURFACE, 0, STROKE_SUBTLE, 1)
             setPadding(dp(16), dp(16), dp(16), dp(16))
         }
-        val btnTrigger = makePillButton(ctx, "Trigger: ${EvdevKeyMapper.toShortLabel(triggerKey)}", BG_ELEVATED, heightDp = 44) {}
-        btnTrigger.layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            dp(44)
-        ).apply { bottomMargin = dp(6) }
-        btnTrigger.setOnClickListener {
+        val dlg = AlertDialog.Builder(ctx).setView(root).create()
+        dlg.window?.setBackgroundDrawableResource(android.R.color.transparent)
+
+        // Borderless typographic header + 1dp hairline
+        val header = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(8))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44))
+        }
+        header.addView(TextView(ctx).apply {
+            text = loc.getString(R.string.menu_fps_view)
+            setTextColor(TEXT_PRIMARY)
+            textSize = 16f
+            typeface = mediumType
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        header.addView(ImageView(ctx).apply {
+            setImageResource(R.drawable.ic_af_close)
+            setColorFilter(TEXT_MUTED)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            contentDescription = loc.getString(R.string.close)
+            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
+            setOnClickListener { dlg.dismiss() }
+        })
+        root.addView(header)
+        root.addView(View(ctx).apply {
+            setBackgroundColor(STROKE_SUBTLE)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1))
+                .apply { bottomMargin = dp(8) }
+        })
+
+        val body = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+
+        fun addSectionDivider() {
+            body.addView(View(ctx).apply {
+                setBackgroundColor(STROKE_SUBTLE)
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1))
+                    .apply { topMargin = dp(12); bottomMargin = dp(8) }
+            })
+        }
+
+        fun makeSegmentedBar(labels: List<String>, initialIdx: Int, onSelected: (Int) -> Unit): LinearLayout {
+            var selected = initialIdx.coerceIn(0, (labels.size - 1).coerceAtLeast(0))
+            val strip = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                background = makeCardBg(BG_ELEVATED, 0, STROKE_SUBTLE, 1)
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(36))
+                    .apply { topMargin = dp(4); bottomMargin = dp(4) }
+            }
+            val btns = mutableListOf<TextView>()
+            fun refresh() {
+                btns.forEachIndexed { i, tv ->
+                    val active = i == selected
+                    tv.setTextColor(if (active) ACCENT_PRIMARY else TEXT_MUTED)
+                    tv.background = if (active) makeCardBg(0x26D9923B.toInt(), 0, ACCENT_FORGE, 1) else null
+                }
+            }
+            labels.forEachIndexed { idx, label ->
+                if (idx > 0) {
+                    strip.addView(View(ctx).apply {
+                        setBackgroundColor(STROKE_SUBTLE)
+                        layoutParams = LinearLayout.LayoutParams(dp(1), LinearLayout.LayoutParams.MATCH_PARENT)
+                    })
+                }
+                val tv = TextView(ctx).apply {
+                    text = label
+                    textSize = 12f
+                    typeface = mediumType
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    isClickable = true
+                    isFocusable = true
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
+                    setOnClickListener {
+                        selected = idx
+                        refresh()
+                        onSelected(idx)
+                    }
+                }
+                btns.add(tv)
+                strip.addView(tv)
+            }
+            refresh()
+            return strip
+        }
+
+        fun makeKeyBindRow(label: String, currentKey: String, onPick: ((String) -> Unit) -> Unit): TextView {
+            val row = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44))
+            }
+            row.addView(TextView(ctx).apply {
+                text = label
+                setTextColor(TEXT_PRIMARY)
+                textSize = 13f
+                typeface = mediumType
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            val keyCap = TextView(ctx).apply {
+                text = EvdevKeyMapper.toShortLabel(currentKey)
+                textSize = 12f
+                typeface = Typeface.MONOSPACE
+                fontFeatureSettings = "tnum"
+                gravity = Gravity.CENTER
+                minWidth = dp(84)
+                setPadding(dp(12), 0, dp(12), 0)
+                setTextColor(ACCENT_PRIMARY)
+                background = makeCardBg(BG_ELEVATED, 0, STROKE_SUBTLE, 1)
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(36))
+            }
+            keyCap.setOnClickListener {
+                onPick { newKey -> keyCap.text = EvdevKeyMapper.toShortLabel(newKey) }
+            }
+            row.addView(keyCap)
+            body.addView(row)
+            return keyCap
+        }
+
+        // 1. Trigger & Size
+        body.addView(makeSectionHeader(ctx, loc.getString(R.string.fps_trigger_section)))
+        makeKeyBindRow("Trigger", triggerKey) { update ->
             showKeyCaptureDialog("FPS Trigger key") { k ->
                 triggerKey = k
-                btnTrigger.text = "Trigger: ${EvdevKeyMapper.toShortLabel(k)}"
+                update(k)
             }
         }
-        val sizeLabel = TextView(ctx).apply {
-            text = getString(R.string.size_format, chosenSize)
-            setTextColor(Color.WHITE)
-            setPadding(0, dp(4), 0, dp(2))
+        val sizeRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = dp(4) }
         }
+        val sizeValTv = TextView(ctx).apply {
+            text = "${chosenSize}px"
+            setTextColor(ACCENT_PRIMARY)
+            textSize = 12f
+            typeface = Typeface.MONOSPACE
+            fontFeatureSettings = "tnum"
+        }
+        sizeRow.addView(TextView(ctx).apply {
+            text = loc.getString(R.string.overlay_size)
+            setTextColor(TEXT_PRIMARY)
+            textSize = 13f
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        sizeRow.addView(sizeValTv)
+        body.addView(sizeRow)
         val seekSize = SeekBar(ctx).apply {
             max = (240 - dp(32)).coerceAtLeast(1)
             progress = (chosenSize - dp(32)).coerceIn(0, max)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
                     chosenSize = dp(32) + p
-                    sizeLabel.text = getString(R.string.size_format, chosenSize)
+                    sizeValTv.text = "${chosenSize}px"
                 }
                 override fun onStartTrackingTouch(sb: SeekBar?) = Unit
                 override fun onStopTrackingTouch(sb: SeekBar?) = Unit
             })
         }
-        val decimalType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+        body.addView(seekSize)
+
+        // 2. Sensitivity
+        addSectionDivider()
+        body.addView(makeSectionHeader(ctx, loc.getString(R.string.fps_sens_section)))
         val etX = makeStyledInput(
             ctx,
             kp.getFloat(KeyPositionManager.fpsSensXKey(targetPackage, activeSlot), 1.0f).toString(),
             "Sens X",
             decimalType
-        )
+        ).apply { typeface = Typeface.MONOSPACE; fontFeatureSettings = "tnum" }
         val etY = makeStyledInput(
             ctx,
             kp.getFloat(KeyPositionManager.fpsSensYKey(targetPackage, activeSlot), 1.0f).toString(),
             "Sens Y",
             decimalType
-        )
+        ).apply { typeface = Typeface.MONOSPACE; fontFeatureSettings = "tnum" }
         val sensRow = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
-            val leftCol = LinearLayout(ctx).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = dp(4) }
+            addView(LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
-                addView(TextView(ctx).apply { text = "Sens X"; textSize = 11.5f; setTextColor(TEXT_MUTED) })
+                addView(TextView(ctx).apply { text = "Sens X"; textSize = 12f; setTextColor(TEXT_MUTED) })
                 addView(etX)
-            }
-            val rightCol = LinearLayout(ctx).apply {
+            })
+            addView(LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(6) }
-                addView(TextView(ctx).apply { text = "Sens Y"; textSize = 11.5f; setTextColor(TEXT_MUTED) })
+                addView(TextView(ctx).apply { text = "Sens Y"; textSize = 12f; setTextColor(TEXT_MUTED) })
                 addView(etY)
-            }
-            addView(leftCol)
-            addView(rightCol)
+            })
         }
-        val cbInvX = CheckBox(ctx).apply {
-            text = "Invert X"
-            setTextColor(Color.WHITE)
-            isChecked = kp.getBoolean(KeyPositionManager.slotKey(targetPackage, "fps_invert_x", activeSlot), false)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        val cbInvY = CheckBox(ctx).apply {
-            text = "Invert Y"
-            setTextColor(Color.WHITE)
-            isChecked = kp.getBoolean(KeyPositionManager.slotKey(targetPackage, "fps_invert_y", activeSlot), false)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        val invertRow = LinearLayout(ctx).apply {
+        body.addView(sensRow)
+        val invertStrip = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
-            addView(cbInvX)
-            addView(cbInvY)
+            background = makeCardBg(BG_ELEVATED, 0, STROKE_SUBTLE, 1)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(36))
+                .apply { topMargin = dp(8) }
         }
-        val cbResOffX = CheckBox(ctx).apply {
-            text = "${getString(R.string.fix_x_sensivity)} OFF"
-            setTextColor(Color.WHITE)
-            isChecked = kp.getBoolean(KeyPositionManager.fpsResistanceOffKey(targetPackage, activeSlot), false)
+        fun makeInvertToggle(label: String, getVal: () -> Boolean, onToggle: () -> Unit): TextView {
+            val tv = TextView(ctx).apply {
+                text = label
+                textSize = 12f
+                typeface = mediumType
+                gravity = Gravity.CENTER
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
+            }
+            fun refresh() {
+                val active = getVal()
+                tv.setTextColor(if (active) ACCENT_PRIMARY else TEXT_MUTED)
+                tv.background = if (active) makeCardBg(0x26D9923B.toInt(), 0, ACCENT_FORGE, 1) else null
+            }
+            tv.setOnClickListener { onToggle(); refresh() }
+            refresh()
+            return tv
         }
+        invertStrip.addView(makeInvertToggle("Invert X", { invX }) { invX = !invX })
+        invertStrip.addView(View(ctx).apply {
+            setBackgroundColor(STROKE_SUBTLE)
+            layoutParams = LinearLayout.LayoutParams(dp(1), LinearLayout.LayoutParams.MATCH_PARENT)
+        })
+        invertStrip.addView(makeInvertToggle("Invert Y", { invY }) { invY = !invY })
+        body.addView(invertStrip)
+
+        // 3. ADS Sensitivity (separate numeric values + Hold/Toggle/Hybrid)
+        addSectionDivider()
+        val swAds = Switch(ctx).apply {
+            text = loc.getString(R.string.fps_ads_enable)
+            isChecked = adsEnabled
+            setTextColor(TEXT_PRIMARY)
+            textSize = 13f
+            typeface = mediumType
+            minHeight = dp(44)
+        }
+        body.addView(swAds)
+
+        val adsPanel = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = if (adsEnabled) View.VISIBLE else View.GONE
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = dp(4) }
+        }
+        // ADS Key Row
+        val adsKeyRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40))
+        }
+        adsKeyRow.addView(TextView(ctx).apply {
+            text = loc.getString(R.string.fps_ads_key)
+            setTextColor(TEXT_MUTED)
+            textSize = 12f
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        val adsKeyBtn = TextView(ctx).apply {
+            text = EvdevKeyMapper.toShortLabel(adsKey)
+            textSize = 12f
+            typeface = Typeface.MONOSPACE
+            fontFeatureSettings = "tnum"
+            gravity = Gravity.CENTER
+            minWidth = dp(84)
+            setPadding(dp(12), 0, dp(12), 0)
+            setTextColor(ACCENT_PRIMARY)
+            background = makeCardBg(BG_ELEVATED, 0, STROKE_SUBTLE, 1)
+            isClickable = true
+            isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(36))
+            setOnClickListener {
+                showKeyCaptureDialog(loc.getString(R.string.fps_ads_key)) { k ->
+                    adsKey = k
+                    text = EvdevKeyMapper.toShortLabel(k)
+                }
+            }
+        }
+        adsKeyRow.addView(adsKeyBtn)
+        adsPanel.addView(adsKeyRow)
+
+        adsPanel.addView(TextView(ctx).apply {
+            text = loc.getString(R.string.fps_ads_mode)
+            setTextColor(TEXT_MUTED)
+            textSize = 12f
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = dp(6) }
+        })
+        adsPanel.addView(
+            makeSegmentedBar(
+                listOf(
+                    loc.getString(R.string.fps_ads_mode_hold),
+                    loc.getString(R.string.fps_ads_mode_toggle),
+                    loc.getString(R.string.fps_ads_mode_hybrid)
+                ),
+                adsMode
+            ) { adsMode = it }
+        )
+
+        val etAdsX = makeStyledInput(
+            ctx,
+            kp.getFloat(KeyPositionManager.slotKey(targetPackage, "fps_ads_sens_x", activeSlot), 0.6f).toString(),
+            loc.getString(R.string.fps_ads_sens_x),
+            decimalType
+        ).apply { typeface = Typeface.MONOSPACE; fontFeatureSettings = "tnum" }
+        val etAdsY = makeStyledInput(
+            ctx,
+            kp.getFloat(KeyPositionManager.slotKey(targetPackage, "fps_ads_sens_y", activeSlot), 0.6f).toString(),
+            loc.getString(R.string.fps_ads_sens_y),
+            decimalType
+        ).apply { typeface = Typeface.MONOSPACE; fontFeatureSettings = "tnum" }
+        adsPanel.addView(LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = dp(4) }
+            addView(LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+                addView(TextView(ctx).apply { text = loc.getString(R.string.fps_ads_sens_x); textSize = 12f; setTextColor(TEXT_MUTED) })
+                addView(etAdsX)
+            })
+            addView(LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(6) }
+                addView(TextView(ctx).apply { text = loc.getString(R.string.fps_ads_sens_y); textSize = 12f; setTextColor(TEXT_MUTED) })
+                addView(etAdsY)
+            })
+        })
+        swAds.setOnCheckedChangeListener { _, checked ->
+            adsEnabled = checked
+            adsPanel.visibility = if (checked) View.VISIBLE else View.GONE
+        }
+        body.addView(adsPanel)
+
+        // 4. Resistance (intuitive ON/OFF switches; input shown only when ON)
+        addSectionDivider()
+        body.addView(makeSectionHeader(ctx, loc.getString(R.string.fps_resistance_section)))
+        body.addView(TextView(ctx).apply {
+            text = loc.getString(R.string.resistance_description)
+            setTextColor(TEXT_MUTED)
+            textSize = 12f
+            setPadding(0, 0, 0, dp(4))
+        })
         val etResX = makeStyledInput(
             ctx,
             kp.getFloat(KeyPositionManager.fpsResistanceKey(targetPackage, activeSlot), 0.5f).toString(),
-            getString(R.string.fix_x_sensivity),
+            loc.getString(R.string.fix_x_sensivity),
             decimalType
-        )
-        val cbResOffY = CheckBox(ctx).apply {
-            text = "${getString(R.string.fix_y_sensivity)} OFF"
-            setTextColor(Color.WHITE)
-            isChecked = kp.getBoolean(KeyPositionManager.fpsResistanceOffYKey(targetPackage, activeSlot), true)
+        ).apply {
+            typeface = Typeface.MONOSPACE
+            fontFeatureSettings = "tnum"
+            visibility = if (resXOn) View.VISIBLE else View.GONE
+        }
+        val swResX = Switch(ctx).apply {
+            text = loc.getString(R.string.fix_x_sensivity)
+            isChecked = resXOn
+            setTextColor(TEXT_PRIMARY)
+            textSize = 13f
+            minHeight = dp(40)
+            setOnCheckedChangeListener { _, checked ->
+                resXOn = checked
+                etResX.visibility = if (checked) View.VISIBLE else View.GONE
+            }
         }
         val etResY = makeStyledInput(
             ctx,
             kp.getFloat(KeyPositionManager.fpsResistanceYKey(targetPackage, activeSlot), 50.0f).toString(),
-            getString(R.string.fix_y_sensivity),
+            loc.getString(R.string.fix_y_sensivity),
             decimalType
-        )
-        val pollGroup = RadioGroup(ctx).apply {
-            orientation = RadioGroup.VERTICAL
-            val curPoll = kp.getInt(KeyPositionManager.mousePollingRateKey(targetPackage, activeSlot), 250)
-            AppPreferences.POLLING_RATE_VALUES.forEachIndexed { idx, _ ->
-                addView(RadioButton(ctx).apply {
-                    id = 300 + idx
-                    text = AppPreferences.POLLING_RATE_LABELS[idx]
-                    setTextColor(Color.WHITE)
-                })
+        ).apply {
+            typeface = Typeface.MONOSPACE
+            fontFeatureSettings = "tnum"
+            visibility = if (resYOn) View.VISIBLE else View.GONE
+        }
+        val swResY = Switch(ctx).apply {
+            text = loc.getString(R.string.fix_y_sensivity)
+            isChecked = resYOn
+            setTextColor(TEXT_PRIMARY)
+            textSize = 13f
+            minHeight = dp(40)
+            setOnCheckedChangeListener { _, checked ->
+                resYOn = checked
+                etResY.visibility = if (checked) View.VISIBLE else View.GONE
             }
-            val selIdx = AppPreferences.POLLING_RATE_VALUES.indexOf(curPoll).takeIf { it >= 0 } ?: 2
-            check(300 + selIdx)
         }
-        val loc = localizedContext()
-        val edgeGroup = RadioGroup(ctx).apply {
-            addView(RadioButton(ctx).apply { id = 200; setText(R.string.edge_off); setTextColor(Color.WHITE) })
-            addView(RadioButton(ctx).apply { id = 201; setText(R.string.edge_full_screen); setTextColor(Color.WHITE) })
-            addView(RadioButton(ctx).apply { id = 202; setText(R.string.edge_right_screen); setTextColor(Color.WHITE) })
-            check(200 + kp.getInt(KeyPositionManager.fpsEdgeResetModeKey(targetPackage, activeSlot), 0).coerceIn(0, 2))
-        }
-        val restoreGroup = RadioGroup(ctx).apply {
-            addView(RadioButton(ctx).apply { id = 400; text = loc.getString(R.string.fps_cursor_restore_center); setTextColor(Color.WHITE) })
-            addView(RadioButton(ctx).apply { id = 401; text = loc.getString(R.string.fps_cursor_restore_last); setTextColor(Color.WHITE) })
-            check(400 + kp.getInt(KeyPositionManager.fpsCursorRestoreModeKey(targetPackage, activeSlot), 0).coerceIn(0, 1))
-        }
+        body.addView(swResX)
+        body.addView(etResX)
+        body.addView(swResY)
+        body.addView(etResY)
 
-        layout.addView(makeSectionHeader(ctx, "Trigger & Size"))
-        layout.addView(btnTrigger)
-        layout.addView(sizeLabel); layout.addView(seekSize)
-        layout.addView(makeSectionHeader(ctx, "Sensitivity"))
-        layout.addView(sensRow)
-        layout.addView(invertRow)
-        layout.addView(makeSectionHeader(ctx, "Resistance"))
-        layout.addView(TextView(ctx).apply {
-            setText(R.string.resistance_description)
+        // 5. Behavior & Crosshair
+        addSectionDivider()
+        body.addView(makeSectionHeader(ctx, loc.getString(R.string.fps_behavior_section)))
+        val swFpsCrosshair = Switch(ctx).apply {
+            text = loc.getString(R.string.fps_only_crosshair)
+            isChecked = fpsOnlyCrosshair
+            setTextColor(TEXT_PRIMARY)
+            textSize = 13f
+            minHeight = dp(44)
+            setOnCheckedChangeListener { _, checked -> fpsOnlyCrosshair = checked }
+        }
+        body.addView(swFpsCrosshair)
+
+        body.addView(TextView(ctx).apply {
+            text = "Edge reset"
             setTextColor(TEXT_MUTED)
-            textSize = 11.5f
-            setPadding(0, 0, 0, dp(4))
+            textSize = 12f
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = dp(6) }
         })
-        layout.addView(cbResOffX); layout.addView(etResX)
-        layout.addView(cbResOffY); layout.addView(etResY)
-        layout.addView(makeSectionHeader(ctx, getString(R.string.mouse_polling_rate)))
-        layout.addView(pollGroup)
-        layout.addView(makeSectionHeader(ctx, "Edge Reset"))
-        layout.addView(edgeGroup)
-        layout.addView(makeSectionHeader(ctx, loc.getString(R.string.fps_cursor_restore_title)))
-        layout.addView(restoreGroup)
-        scroll.addView(layout)
+        body.addView(
+            makeSegmentedBar(
+                listOf(
+                    loc.getString(R.string.edge_off),
+                    loc.getString(R.string.edge_full_screen),
+                    loc.getString(R.string.edge_right_screen)
+                ),
+                edgeMode
+            ) { edgeMode = it }
+        )
 
-        val dlg = AlertDialog.Builder(ctx)
-            .setTitle(R.string.menu_fps_view)
-            .setView(scroll)
-            .setPositiveButton(R.string.save) { _, _ ->
-                pos.size = 0
-                pos.sizeRatio = chosenSize.toFloat() / screenWidth.coerceAtLeast(1)
-                val pollIdx = (pollGroup.checkedRadioButtonId - 300).coerceIn(0, AppPreferences.POLLING_RATE_VALUES.lastIndex)
-                val pollHz = AppPreferences.POLLING_RATE_VALUES[pollIdx]
-                kp.edit()
-                    .putString(KeyPositionManager.fpsTriggerKey(targetPackage, activeSlot), triggerKey)
-                    .putFloat(KeyPositionManager.fpsSensXKey(targetPackage, activeSlot), etX.text.toString().toFloatOrNull() ?: 1.0f)
-                    .putFloat(KeyPositionManager.fpsSensYKey(targetPackage, activeSlot), etY.text.toString().toFloatOrNull() ?: 1.0f)
-                    .putBoolean(KeyPositionManager.slotKey(targetPackage, "fps_invert_x", activeSlot), cbInvX.isChecked)
-                    .putBoolean(KeyPositionManager.slotKey(targetPackage, "fps_invert_y", activeSlot), cbInvY.isChecked)
-                    .putBoolean(KeyPositionManager.fpsResistanceOffKey(targetPackage, activeSlot), cbResOffX.isChecked)
-                    .putFloat(KeyPositionManager.fpsResistanceKey(targetPackage, activeSlot), etResX.text.toString().toFloatOrNull() ?: 0.5f)
-                    .putBoolean(KeyPositionManager.fpsResistanceOffYKey(targetPackage, activeSlot), cbResOffY.isChecked)
-                    .putFloat(KeyPositionManager.fpsResistanceYKey(targetPackage, activeSlot), etResY.text.toString().toFloatOrNull() ?: 50.0f)
-                    .putInt(KeyPositionManager.mousePollingRateKey(targetPackage, activeSlot), pollHz)
-                    .putInt(KeyPositionManager.fpsEdgeResetModeKey(targetPackage, activeSlot), (edgeGroup.checkedRadioButtonId - 200).coerceIn(0, 2))
-                    .putInt(KeyPositionManager.fpsCursorRestoreModeKey(targetPackage, activeSlot), (restoreGroup.checkedRadioButtonId - 400).coerceIn(0, 1))
-                    .apply()
-                runCatching { ShizukuServiceManager.service?.setPollingRate(pollHz) }
-                pushProfileToEngine()
-                rebuildEditorViews()
-            }
-            .setNeutralButton(R.string.remove) { _, _ ->
-                positions.remove(pos)
-                selectedWidgetTag = null
-                rebuildEditorViews()
-            }
-            .setNegativeButton(R.string.cancel, null)
-            .create()
+        body.addView(TextView(ctx).apply {
+            text = loc.getString(R.string.fps_cursor_restore_title)
+            setTextColor(TEXT_MUTED)
+            textSize = 12f
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = dp(8) }
+        })
+        body.addView(
+            makeSegmentedBar(
+                listOf(
+                    loc.getString(R.string.fps_cursor_restore_center),
+                    loc.getString(R.string.fps_cursor_restore_last)
+                ),
+                restoreMode
+            ) { restoreMode = it }
+        )
+
+        val scroll = ScrollView(ctx).apply {
+            isVerticalScrollBarEnabled = false
+            addView(body)
+        }
+        root.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        // Footer: Remove (danger) | Cancel | Save (primary CTA)
+        val footer = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = dp(12) }
+        }
+        footer.addView(makePillButton(ctx, loc.getString(R.string.remove), BG_ELEVATED, heightDp = 40, radiusDp = 0, strokeColor = ACCENT_DANGER) {
+            positions.remove(pos)
+            selectedWidgetTag = null
+            dlg.dismiss()
+            rebuildEditorViews()
+        }.apply {
+            setTextColor(ACCENT_DANGER)
+            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(4) }
+        })
+        footer.addView(makePillButton(ctx, loc.getString(R.string.cancel), BG_SECONDARY, heightDp = 40, radiusDp = 0) {
+            dlg.dismiss()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4); marginEnd = dp(4) }
+        })
+        footer.addView(makePillButton(ctx, loc.getString(R.string.save), ACCENT_PRIMARY, heightDp = 40, radiusDp = 0) {
+            pos.size = 0
+            pos.sizeRatio = chosenSize.toFloat() / screenWidth.coerceAtLeast(1)
+            kp.edit()
+                .putString(KeyPositionManager.fpsTriggerKey(targetPackage, activeSlot), triggerKey)
+                .putFloat(KeyPositionManager.fpsSensXKey(targetPackage, activeSlot), etX.text.toString().toFloatOrNull() ?: 1.0f)
+                .putFloat(KeyPositionManager.fpsSensYKey(targetPackage, activeSlot), etY.text.toString().toFloatOrNull() ?: 1.0f)
+                .putBoolean(KeyPositionManager.slotKey(targetPackage, "fps_invert_x", activeSlot), invX)
+                .putBoolean(KeyPositionManager.slotKey(targetPackage, "fps_invert_y", activeSlot), invY)
+                .putBoolean(KeyPositionManager.slotKey(targetPackage, "fps_ads_enabled", activeSlot), adsEnabled)
+                .putString(KeyPositionManager.slotKey(targetPackage, "fps_ads_key", activeSlot), adsKey)
+                .putInt(KeyPositionManager.slotKey(targetPackage, "fps_ads_mode", activeSlot), adsMode)
+                .putFloat(KeyPositionManager.slotKey(targetPackage, "fps_ads_sens_x", activeSlot), etAdsX.text.toString().toFloatOrNull() ?: 0.6f)
+                .putFloat(KeyPositionManager.slotKey(targetPackage, "fps_ads_sens_y", activeSlot), etAdsY.text.toString().toFloatOrNull() ?: 0.6f)
+                .putBoolean(KeyPositionManager.fpsResistanceOffKey(targetPackage, activeSlot), !resXOn)
+                .putFloat(KeyPositionManager.fpsResistanceKey(targetPackage, activeSlot), etResX.text.toString().toFloatOrNull() ?: 0.5f)
+                .putBoolean(KeyPositionManager.fpsResistanceOffYKey(targetPackage, activeSlot), !resYOn)
+                .putFloat(KeyPositionManager.fpsResistanceYKey(targetPackage, activeSlot), etResY.text.toString().toFloatOrNull() ?: 50.0f)
+                .putInt(KeyPositionManager.fpsEdgeResetModeKey(targetPackage, activeSlot), edgeMode)
+                .putInt(KeyPositionManager.fpsCursorRestoreModeKey(targetPackage, activeSlot), restoreMode)
+                .apply()
+            AppPreferences.setFpsOnlyCrosshair(this, targetPackage, fpsOnlyCrosshair)
+            updateCrosshairVisibility()
+            pushProfileToEngine()
+            rebuildEditorViews()
+            dlg.dismiss()
+        }.apply {
+            setTextColor(ACCENT_INK)
+            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4) }
+        })
+        root.addView(footer)
+
         showManagedDialog(dlg)
     }
 
@@ -4017,6 +4358,12 @@ class FloatingOverlayService : Service() {
         }
     }
 
+    private fun updateCrosshairVisibility() {
+        val cv = crosshairView ?: return
+        val fpsOnly = AppPreferences.getFpsOnlyCrosshair(this, targetPackage)
+        cv.visibility = if (inGame && (!fpsOnly || lastFpsModeActive)) View.VISIBLE else View.GONE
+    }
+
     private fun setupCrosshairOverlay() {
         crosshairView?.let { hudOverlay?.removeView(it) }
         if (!inGame) {
@@ -4045,6 +4392,7 @@ class FloatingOverlayService : Service() {
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
         )
+        updateCrosshairVisibility()
     }
 
     private fun setSystemPointerLocation(enabled: Boolean) {
@@ -4372,7 +4720,7 @@ class FloatingOverlayService : Service() {
         } else {
             mainHandler.removeCallbacks(bubbleAutoTuckRunnable)
         }
-        crosshairView?.visibility = inGameVis
+        updateCrosshairVisibility()
         hudStatusBar?.visibility = inGameVis
         if (!inGame) {
             hideTouchWarningImmediate()
