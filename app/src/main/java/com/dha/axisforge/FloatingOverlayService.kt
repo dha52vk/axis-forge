@@ -3862,7 +3862,7 @@ class FloatingOverlayService : Service() {
             textSize = 13f
             setPadding(0, dp(8), 0, dp(6))
         })
-        val curPoll = kp.getInt(KeyPositionManager.mousePollingRateKey(targetPackage, activeSlot), 250)
+        val curPoll = AppPreferences.getMousePollingRate(this, targetPackage)
         var selectedPollIdx = AppPreferences.POLLING_RATE_VALUES.indexOf(curPoll).takeIf { it >= 0 } ?: 2
         val pollRow = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -3941,7 +3941,7 @@ class FloatingOverlayService : Service() {
             AppPreferences.setOverlayOpacity(this, targetPackage, seekOpacity.progress)
             AppPreferences.setOverlaySize(this, targetPackage, 10 + seekSize.progress)
             AppPreferences.setCursorSensitivity(this, targetPackage, 1 + seekSens.progress)
-            kp.edit().putInt(KeyPositionManager.mousePollingRateKey(targetPackage, activeSlot), pollHz).apply()
+            AppPreferences.setMousePollingRate(this, targetPackage, pollHz)
 
             runCatching {
                 val svc = ShizukuServiceManager.service

@@ -816,6 +816,17 @@ object AppPreferences {
         enginePrefs(context).edit().putBoolean(KeyPositionManager.settingKey("fps_only_crosshair", pkg), enabled).apply()
     }
 
+    fun getMousePollingRate(context: Context, pkg: String): Int {
+        val ep = enginePrefs(context)
+        val sharedKey = KeyPositionManager.settingKey("mouse_polling_rate", pkg)
+        if (ep.contains(sharedKey)) return ep.getInt(sharedKey, 250)
+        return keyPositionsPrefs(context).getInt(KeyPositionManager.mousePollingRateKey(pkg, 1), 250)
+    }
+
+    fun setMousePollingRate(context: Context, pkg: String, hz: Int) {
+        enginePrefs(context).edit().putInt(KeyPositionManager.settingKey("mouse_polling_rate", pkg), hz).apply()
+    }
+
     data class LaunchOptions(
         val disableAutoBrightness: Boolean = false,
         val enableDnd: Boolean = false,
@@ -1111,7 +1122,7 @@ object AppPreferences {
             triggerKey = kp.getString(KeyPositionManager.fpsTriggerKey(pkg, slot), "KEY_RIGHT_MOUSE") ?: "KEY_RIGHT_MOUSE",
             resistanceRatio = resistX,
             edgeResetMode = kp.getInt(KeyPositionManager.fpsEdgeResetModeKey(pkg, slot), 0),
-            mousePollingRate = kp.getInt(KeyPositionManager.mousePollingRateKey(pkg, slot), 250),
+            mousePollingRate = getMousePollingRate(context, pkg),
             resistanceRatioY = resistY,
             cursorRestoreMode = kp.getInt(KeyPositionManager.fpsCursorRestoreModeKey(pkg, slot), 0).coerceIn(0, 1),
             adsEnabled = kp.getBoolean(KeyPositionManager.slotKey(pkg, "fps_ads_enabled", slot), false),
