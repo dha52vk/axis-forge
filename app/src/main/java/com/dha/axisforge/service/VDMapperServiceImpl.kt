@@ -935,6 +935,18 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
                     )
                 }
             }
+            KeyActionType.TOGGLE -> {
+                if (pressed) {
+                    val existing = activeKeyPointers.remove(ptrId)
+                    if (existing != null) {
+                        injector.up(ptrId, existing.first, existing.second)
+                    } else {
+                        val (rx, ry) = applyRandomOffset(mk.x.toFloat(), mk.y.toFloat(), randomClickEnabled, randomClickRadius)
+                        activeKeyPointers[ptrId] = rx to ry
+                        injector.down(ptrId, rx, ry)
+                    }
+                }
+            }
         }
     }
 

@@ -7,7 +7,8 @@ import org.json.JSONObject
 enum class KeyActionType(val code: Int) {
     TAP(0),
     HOLD(1),
-    SWIPE(2);
+    SWIPE(2),
+    TOGGLE(3);
 
     companion object {
         fun fromOrdinal(ordinal: Int): KeyActionType {

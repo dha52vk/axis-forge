@@ -1480,6 +1480,7 @@ class FloatingOverlayService : Service() {
                     val modeTag = when (pos.actionType) {
                         1 -> "\n(Hold)"
                         2 -> "\n(Swipe)"
+                        3 -> "\n(Toggle)"
                         else -> ""
                     }
                     "${EvdevKeyMapper.toShortLabel(pos.key)}$modeTag"
@@ -2313,10 +2314,11 @@ class FloatingOverlayService : Service() {
         }
         val modeGroup = RadioGroup(ctx).apply {
             orientation = RadioGroup.HORIZONTAL
-            addView(RadioButton(ctx).apply { id = 100; text = "TAP"; setTextColor(Color.WHITE) })
-            addView(RadioButton(ctx).apply { id = 101; text = "HOLD"; setTextColor(Color.WHITE) })
-            addView(RadioButton(ctx).apply { id = 102; text = "SWIPE"; setTextColor(Color.WHITE) })
-            check(100 + pos.actionType.coerceIn(0, 2))
+            addView(RadioButton(ctx).apply { id = 100; text = "Tap"; setTextColor(TEXT_PRIMARY) })
+            addView(RadioButton(ctx).apply { id = 101; text = "Hold"; setTextColor(TEXT_PRIMARY) })
+            addView(RadioButton(ctx).apply { id = 102; text = "Swipe"; setTextColor(TEXT_PRIMARY) })
+            addView(RadioButton(ctx).apply { id = 103; text = "Toggle"; setTextColor(TEXT_PRIMARY) })
+            check(100 + pos.actionType.coerceIn(0, 3))
         }
         val sizeLabel = TextView(ctx).apply {
             text = getString(R.string.size_format, chosenSize)
@@ -2349,7 +2351,7 @@ class FloatingOverlayService : Service() {
                 pos.key = chosenKey
                 pos.size = 0
                 pos.sizeRatio = chosenSize.toFloat() / screenWidth.coerceAtLeast(1)
-                pos.actionType = (modeGroup.checkedRadioButtonId - 100).coerceIn(0, 2)
+                pos.actionType = (modeGroup.checkedRadioButtonId - 100).coerceIn(0, 3)
                 if (pos.actionType == 2 && (pos.swipeEndX < 0f || pos.swipeEndY < 0f)) {
                     val rx = AppPreferences.coordToRatioX(pos.x)
                     val ry = AppPreferences.coordToRatioY(pos.y)
