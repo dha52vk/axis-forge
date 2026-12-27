@@ -1073,6 +1073,94 @@ class FloatingOverlayService : Service() {
         setOnClickListener { onClick() }
     }
 
+    private class DarkroomToggleRow(
+        val view: LinearLayout,
+        initial: Boolean,
+        private val onRender: (Boolean) -> Unit,
+        private val onChanged: ((Boolean) -> Unit)?
+    ) {
+        var isChecked: Boolean = initial
+            set(value) {
+                if (field == value) return
+                field = value
+                onRender(value)
+                onChanged?.invoke(value)
+            }
+    }
+
+    private fun makeDarkroomToggleRow(
+        ctx: Context,
+        label: String,
+        initial: Boolean,
+        onChanged: ((Boolean) -> Unit)? = null
+    ): DarkroomToggleRow {
+        val mediumType = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        val row = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            isFocusable = true
+            setPadding(dp(12), 0, dp(12), 0)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(44)
+            ).apply {
+                topMargin = dp(4)
+                bottomMargin = dp(4)
+            }
+        }
+        val labelTv = TextView(ctx).apply {
+            text = label
+            textSize = 13f
+            typeface = mediumType
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(12)
+            }
+        }
+        val checkBox = FrameLayout(ctx).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(20), dp(20))
+        }
+        val checkIcon = ImageView(ctx).apply {
+            setImageResource(R.drawable.ic_af_check)
+            setColorFilter(ACCENT_INK)
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        }
+        checkBox.addView(checkIcon)
+        row.addView(labelTv)
+        row.addView(checkBox)
+
+        fun render(checked: Boolean) {
+            row.background = makeCardBg(
+                if (checked) 0x1FD9923B.toInt() else BG_ELEVATED,
+                0,
+                if (checked) ACCENT_FORGE else STROKE_SUBTLE,
+                1
+            )
+            labelTv.setTextColor(TEXT_PRIMARY)
+            checkBox.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 0f
+                setColor(if (checked) ACCENT_PRIMARY else BG_SURFACE)
+                setStroke(
+                    if (checked) dp(1) else (1.5f * resources.displayMetrics.density).toInt().coerceAtLeast(2),
+                    if (checked) ACCENT_PRIMARY else TEXT_MUTED
+                )
+            }
+            checkIcon.visibility = if (checked) View.VISIBLE else View.GONE
+        }
+
+        val holder = DarkroomToggleRow(row, initial, ::render, onChanged)
+        render(initial)
+        row.setOnClickListener { holder.isChecked = !holder.isChecked }
+        return holder
+    }
+
     private fun makeSectionHeader(ctx: Context, title: String): TextView = TextView(ctx).apply {
         text = title
         textSize = 12f
@@ -2383,14 +2471,47 @@ class FloatingOverlayService : Service() {
         }.apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44))
         }
-        val modeGroup = RadioGroup(ctx).apply {
-            orientation = RadioGroup.HORIZONTAL
-            addView(RadioButton(ctx).apply { id = 100; text = "Tap"; setTextColor(TEXT_PRIMARY) })
-            addView(RadioButton(ctx).apply { id = 101; text = "Hold"; setTextColor(TEXT_PRIMARY) })
-            addView(RadioButton(ctx).apply { id = 102; text = "Swipe"; setTextColor(TEXT_PRIMARY) })
-            addView(RadioButton(ctx).apply { id = 103; text = "Toggle"; setTextColor(TEXT_PRIMARY) })
-            check(100 + pos.actionType.coerceIn(0, 3))
+        var selectedActionType = pos.actionType.coerceIn(0, 3)
+        val modeStrip = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = makeCardBg(BG_ELEVATED, 0, STROKE_SUBTLE, 1)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(36))
+                .apply { topMargin = dp(4); bottomMargin = dp(4) }
         }
+        val modeLabels = listOf("Tap", "Hold", "Swipe", "Toggle")
+        val modeBtns = mutableListOf<TextView>()
+        val modeMedium = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        fun refreshModes() {
+            modeBtns.forEachIndexed { i, tv ->
+                val active = i == selectedActionType
+                tv.setTextColor(if (active) ACCENT_PRIMARY else TEXT_MUTED)
+                tv.background = if (active) makeCardBg(0x26D9923B.toInt(), 0, ACCENT_FORGE, 1) else null
+            }
+        }
+        modeLabels.forEachIndexed { idx, label ->
+            if (idx > 0) {
+                modeStrip.addView(View(ctx).apply {
+                    setBackgroundColor(STROKE_SUBTLE)
+                    layoutParams = LinearLayout.LayoutParams(dp(1), LinearLayout.LayoutParams.MATCH_PARENT)
+                })
+            }
+            val tv = TextView(ctx).apply {
+                text = label
+                textSize = 12f
+                typeface = modeMedium
+                gravity = Gravity.CENTER
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
+                setOnClickListener {
+                    selectedActionType = idx
+                    refreshModes()
+                }
+            }
+            modeBtns.add(tv)
+            modeStrip.addView(tv)
+        }
+        refreshModes()
         val sizeLabel = TextView(ctx).apply {
             text = getString(R.string.size_format, chosenSize)
             setTextColor(Color.WHITE)
@@ -2411,7 +2532,7 @@ class FloatingOverlayService : Service() {
         layout.addView(makeSectionHeader(ctx, "Key Binding"))
         layout.addView(btnKey)
         layout.addView(makeSectionHeader(ctx, "Action Mode"))
-        layout.addView(modeGroup)
+        layout.addView(modeStrip)
         layout.addView(makeSectionHeader(ctx, "Widget Size"))
         layout.addView(sizeLabel)
         layout.addView(seekSize)
@@ -2422,7 +2543,7 @@ class FloatingOverlayService : Service() {
                 pos.key = chosenKey
                 pos.size = 0
                 pos.sizeRatio = chosenSize.toFloat() / screenWidth.coerceAtLeast(1)
-                pos.actionType = (modeGroup.checkedRadioButtonId - 100).coerceIn(0, 3)
+                pos.actionType = selectedActionType
                 if (pos.actionType == 2 && (pos.swipeEndX < 0f || pos.swipeEndY < 0f)) {
                     val rx = AppPreferences.coordToRatioX(pos.x)
                     val ry = AppPreferences.coordToRatioY(pos.y)
@@ -2833,17 +2954,14 @@ class FloatingOverlayService : Service() {
 
         // 3. ADS Sensitivity (separate numeric values + Hold/Toggle/Hybrid)
         addSectionDivider()
-        val swAds = Switch(ctx).apply {
-            text = loc.getString(R.string.fps_ads_enable)
-            isChecked = adsEnabled
-            setTextColor(TEXT_PRIMARY)
-            textSize = 13f
-            typeface = mediumType
-            minHeight = dp(44)
+        lateinit var adsPanel: LinearLayout
+        val swAds = makeDarkroomToggleRow(ctx, loc.getString(R.string.fps_ads_enable), adsEnabled) { checked ->
+            adsEnabled = checked
+            adsPanel.visibility = if (checked) View.VISIBLE else View.GONE
         }
-        body.addView(swAds)
+        body.addView(swAds.view)
 
-        val adsPanel = LinearLayout(ctx).apply {
+        adsPanel = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             visibility = if (adsEnabled) View.VISIBLE else View.GONE
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
@@ -2931,10 +3049,6 @@ class FloatingOverlayService : Service() {
                 addView(etAdsY)
             })
         })
-        swAds.setOnCheckedChangeListener { _, checked ->
-            adsEnabled = checked
-            adsPanel.visibility = if (checked) View.VISIBLE else View.GONE
-        }
         body.addView(adsPanel)
 
         // 4. Resistance (intuitive ON/OFF switches; input shown only when ON)
@@ -2956,16 +3070,9 @@ class FloatingOverlayService : Service() {
             fontFeatureSettings = "tnum"
             visibility = if (resXOn) View.VISIBLE else View.GONE
         }
-        val swResX = Switch(ctx).apply {
-            text = loc.getString(R.string.fix_x_sensivity)
-            isChecked = resXOn
-            setTextColor(TEXT_PRIMARY)
-            textSize = 13f
-            minHeight = dp(40)
-            setOnCheckedChangeListener { _, checked ->
-                resXOn = checked
-                etResX.visibility = if (checked) View.VISIBLE else View.GONE
-            }
+        val swResX = makeDarkroomToggleRow(ctx, loc.getString(R.string.fix_x_sensivity), resXOn) { checked ->
+            resXOn = checked
+            etResX.visibility = if (checked) View.VISIBLE else View.GONE
         }
         val etResY = makeStyledInput(
             ctx,
@@ -2977,34 +3084,22 @@ class FloatingOverlayService : Service() {
             fontFeatureSettings = "tnum"
             visibility = if (resYOn) View.VISIBLE else View.GONE
         }
-        val swResY = Switch(ctx).apply {
-            text = loc.getString(R.string.fix_y_sensivity)
-            isChecked = resYOn
-            setTextColor(TEXT_PRIMARY)
-            textSize = 13f
-            minHeight = dp(40)
-            setOnCheckedChangeListener { _, checked ->
-                resYOn = checked
-                etResY.visibility = if (checked) View.VISIBLE else View.GONE
-            }
+        val swResY = makeDarkroomToggleRow(ctx, loc.getString(R.string.fix_y_sensivity), resYOn) { checked ->
+            resYOn = checked
+            etResY.visibility = if (checked) View.VISIBLE else View.GONE
         }
-        body.addView(swResX)
+        body.addView(swResX.view)
         body.addView(etResX)
-        body.addView(swResY)
+        body.addView(swResY.view)
         body.addView(etResY)
 
         // 5. Behavior & Crosshair
         addSectionDivider()
         body.addView(makeSectionHeader(ctx, loc.getString(R.string.fps_behavior_section)))
-        val swFpsCrosshair = Switch(ctx).apply {
-            text = loc.getString(R.string.fps_only_crosshair)
-            isChecked = fpsOnlyCrosshair
-            setTextColor(TEXT_PRIMARY)
-            textSize = 13f
-            minHeight = dp(44)
-            setOnCheckedChangeListener { _, checked -> fpsOnlyCrosshair = checked }
+        val swFpsCrosshair = makeDarkroomToggleRow(ctx, loc.getString(R.string.fps_only_crosshair), fpsOnlyCrosshair) { checked ->
+            fpsOnlyCrosshair = checked
         }
-        body.addView(swFpsCrosshair)
+        body.addView(swFpsCrosshair.view)
 
         body.addView(TextView(ctx).apply {
             text = "Edge reset"
@@ -3177,18 +3272,18 @@ class FloatingOverlayService : Service() {
             getString(R.string.joystick_smoothness),
             InputType.TYPE_CLASS_NUMBER
         )
-        val cbOpp = CheckBox(ctx).apply {
-            setText(R.string.joystick_opposite_cancel)
-            setTextColor(Color.WHITE)
-            isChecked = kp.getBoolean(KeyPositionManager.joyOppositeCancellationKey(targetPackage, activeSlot), false)
-        }
+        val cbOpp = makeDarkroomToggleRow(
+            ctx,
+            getString(R.string.joystick_opposite_cancel),
+            kp.getBoolean(KeyPositionManager.joyOppositeCancellationKey(targetPackage, activeSlot), false)
+        )
         layout.addView(makeSectionHeader(ctx, "Direction Keys"))
         layout.addView(dirGrid)
         layout.addView(makeSectionHeader(ctx, "Widget Size"))
         layout.addView(sizeLabel); layout.addView(seekSize)
         layout.addView(makeSectionHeader(ctx, "Behavior"))
         layout.addView(TextView(ctx).apply { setText(R.string.joystick_smoothness); textSize = 11.5f; setTextColor(TEXT_MUTED) })
-        layout.addView(etDelay); layout.addView(cbOpp)
+        layout.addView(etDelay); layout.addView(cbOpp.view)
         scroll.addView(layout)
 
         val dlg = AlertDialog.Builder(ctx)
@@ -3225,11 +3320,7 @@ class FloatingOverlayService : Service() {
             setPadding(dp(16), dp(16), dp(16), dp(16))
         }
         val etRate = makeStyledInput(ctx, entry.rate.toString(), "Rate (clicks/s)", InputType.TYPE_CLASS_NUMBER)
-        val cbCursor = CheckBox(ctx).apply {
-            setText(R.string.click_position_mode)
-            setTextColor(Color.WHITE)
-            isChecked = entry.clickAtCursor
-        }
+        val cbCursor = makeDarkroomToggleRow(ctx, getString(R.string.click_position_mode), entry.clickAtCursor)
         val btnKey = makePillButton(ctx, "Key: ${EvdevKeyMapper.toShortLabel(entry.key)}", BG_ELEVATED, heightDp = 44) {}
         btnKey.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44))
         btnKey.setOnClickListener {
@@ -3243,7 +3334,7 @@ class FloatingOverlayService : Service() {
         layout.addView(makeSectionHeader(ctx, "Click Rate"))
         layout.addView(TextView(ctx).apply { text = "Rate (1–100 clicks/s)"; textSize = 11.5f; setTextColor(TEXT_MUTED) })
         layout.addView(etRate)
-        layout.addView(cbCursor)
+        layout.addView(cbCursor.view)
         val dlg = AlertDialog.Builder(ctx)
             .setTitle(R.string.menu_auto_tap)
             .setView(layout)
@@ -3737,14 +3828,8 @@ class FloatingOverlayService : Service() {
             })
         }
 
-        fun makeSwitchRow(labelRes: Int, initial: Boolean): Switch = Switch(ctx).apply {
-            text = loc.getString(labelRes)
-            isChecked = initial
-            setTextColor(Color.WHITE)
-            textSize = 13f
-            minHeight = dp(44)
-            setPadding(dp(2), 0, dp(2), 0)
-        }
+        fun makeSwitchRow(labelRes: Int, initial: Boolean): DarkroomToggleRow =
+            makeDarkroomToggleRow(ctx, loc.getString(labelRes), initial)
 
         fun addSliderRow(
             labelRes: Int,
@@ -3804,13 +3889,13 @@ class FloatingOverlayService : Service() {
         val swArea = makeSwitchRow(R.string.cursor_area_limit, AppPreferences.getCursorAreaLimit(this, targetPackage))
 
         body.addView(makeSectionHeader(ctx, "Gameplay & Input"))
-        body.addView(swRandom)
+        body.addView(swRandom.view)
         val seekJoyRand = addSliderRow(
             R.string.joystick_random_level,
             50,
             AppPreferences.getRandomJoystickLevel(this, targetPackage)
         ) { "$it" }
-        body.addView(swShift)
+        body.addView(swShift.view)
 
         // Switch mapping shortcut key setting (Hallmark Darkroom 0dp flat segmented control)
         var pendingSwitchKey = AppPreferences.getSwitchKey(this, targetPackage)
@@ -3895,13 +3980,13 @@ class FloatingOverlayService : Service() {
 
         addDivider()
         body.addView(makeSectionHeader(ctx, "Display & Debug"))
-        body.addView(swFps)
-        body.addView(swMappingName)
-        body.addView(swTemp)
-        body.addView(swRam)
-        body.addView(swCpu)
-        body.addView(swPtr)
-        body.addView(swArea)
+        body.addView(swFps.view)
+        body.addView(swMappingName.view)
+        body.addView(swTemp.view)
+        body.addView(swRam.view)
+        body.addView(swCpu.view)
+        body.addView(swPtr.view)
+        body.addView(swArea.view)
         val prevOpacity = AppPreferences.getOverlayOpacity(this, targetPackage)
         val seekOpacity = addSliderRow(
             R.string.overlay_opacity,
@@ -4289,17 +4374,10 @@ class FloatingOverlayService : Service() {
         posInputsRow.addView(etPosX)
         posInputsRow.addView(etPosY)
 
-        val swCustom = Switch(ctx).apply {
-            text = loc.getString(R.string.crosshair_custom_position)
-            isChecked = cur.customPosition
-            setTextColor(Color.WHITE)
-            textSize = 13f
-            minHeight = dp(44)
-            setOnCheckedChangeListener { _, checked ->
-                posInputsRow.visibility = if (checked) View.VISIBLE else View.GONE
-            }
+        val swCustom = makeDarkroomToggleRow(ctx, loc.getString(R.string.crosshair_custom_position), cur.customPosition) { checked ->
+            posInputsRow.visibility = if (checked) View.VISIBLE else View.GONE
         }
-        body.addView(swCustom)
+        body.addView(swCustom.view)
         body.addView(posInputsRow)
 
         val scroll = ScrollView(ctx).apply {
