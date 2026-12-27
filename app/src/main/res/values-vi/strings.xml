@@ -127,6 +127,9 @@ onrelease — các dòng sau chạy khi nhả"</string>
     <string name="mapping_deleted">Đã xóa: %1$s</string>
     <string name="mapping_duplicate">Nhân bản</string>
     <string name="mapping_duplicated">Đã nhân bản: %1$s</string>
+    <string name="mapping_hotkey_cleared">Đã xóa phím tắt cho %1$s</string>
+    <string name="mapping_hotkey_title">Phím tắt: %1$s</string>
+    <string name="mapping_hotkey_unset">Phím</string>
     <string name="mapping_limit">Tối đa %1$d mapping</string>
     <string name="mapping_name_hint">Tên mapping</string>
     <string name="mapping_new">+ Tạo mới</string>

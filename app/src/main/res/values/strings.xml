@@ -142,6 +142,9 @@ Default [ms]: 50"</string>
     <string name="mapping_deleted">Deleted: %1$s</string>
     <string name="mapping_duplicate">Duplicate</string>
     <string name="mapping_duplicated">Duplicated: %1$s</string>
+    <string name="mapping_hotkey_cleared">Cleared hotkey for %1$s</string>
+    <string name="mapping_hotkey_title">Hotkey: %1$s</string>
+    <string name="mapping_hotkey_unset">Key</string>
     <string name="mapping_limit">Maximum %1$d mappings</string>
     <string name="mapping_name_hint">Mapping name</string>
     <string name="mapping_new">+ New</string>

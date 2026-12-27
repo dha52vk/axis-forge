@@ -809,7 +809,9 @@ class FloatingOverlayService : Service() {
 
     private fun switchSlot(slot: Int) {
         val count = AppPreferences.getSlotCount(this, targetPackage)
-        activeSlot = slot.coerceIn(1, count)
+        val target = slot.coerceIn(1, count)
+        if (target == activeSlot) return
+        activeSlot = target
         AppPreferences.setActiveSlot(this, targetPackage, activeSlot)
         runCatching { ShizukuServiceManager.service?.prepareMappingSwitch() }
         loadSlotData()
@@ -2000,6 +2002,63 @@ class FloatingOverlayService : Service() {
                 layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
             }
             row.addView(selectBtn)
+            val slotHotkey = AppPreferences.getSlotSwitchKey(this, targetPackage, slot)
+            val hasHotkey = slotHotkey.isNotEmpty()
+            val hotkeyBtn = TextView(ctx).apply {
+                text = if (hasHotkey) {
+                    EvdevKeyMapper.toShortLabel(slotHotkey)
+                } else {
+                    loc.getString(R.string.mapping_hotkey_unset)
+                }
+                textSize = 12f
+                typeface = Typeface.MONOSPACE
+                fontFeatureSettings = "tnum"
+                gravity = Gravity.CENTER
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                setTextColor(if (hasHotkey) ACCENT_PRIMARY else TEXT_MUTED)
+                background = makeCardBg(BG_ELEVATED, 0, STROKE_SUBTLE, 1)
+                setPadding(dp(8), 0, dp(8), 0)
+                minWidth = dp(56)
+                contentDescription = loc.getString(R.string.mapping_hotkey_title, slotName)
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    dp(44)
+                ).apply {
+                    leftMargin = dp(8)
+                }
+                setOnClickListener {
+                    val onClearAction: (() -> Unit)? = if (hasHotkey) {
+                        {
+                            AppPreferences.setSlotSwitchKey(this@FloatingOverlayService, targetPackage, slot, "")
+                            pushProfileToEngine()
+                            showOverlayToast(loc.getString(R.string.mapping_hotkey_cleared, slotName))
+                            showMappingListDialog()
+                        }
+                    } else null
+                    showKeyCaptureDialog(
+                        title = loc.getString(R.string.mapping_hotkey_title, slotName),
+                        allowLeftClick = false,
+                        onClear = onClearAction
+                    ) { newKey ->
+                        AppPreferences.setSlotSwitchKey(this@FloatingOverlayService, targetPackage, slot, newKey)
+                        pushProfileToEngine()
+                        showMappingListDialog()
+                    }
+                }
+                setOnLongClickListener {
+                    if (hasHotkey) {
+                        AppPreferences.setSlotSwitchKey(this@FloatingOverlayService, targetPackage, slot, "")
+                        pushProfileToEngine()
+                        showOverlayToast(loc.getString(R.string.mapping_hotkey_cleared, slotName))
+                        showMappingListDialog()
+                    }
+                    true
+                }
+            }
+            row.addView(hotkeyBtn)
             val renameBtn = ImageView(ctx).apply {
                 setImageResource(R.drawable.ic_af_edit)
                 setColorFilter(TEXT_MUTED)
@@ -2221,7 +2280,12 @@ class FloatingOverlayService : Service() {
         showManagedDialog(dlg)
     }
 
-    private fun showKeyCaptureDialog(title: String, allowLeftClick: Boolean = true, onCaptured: (String) -> Unit) {
+    private fun showKeyCaptureDialog(
+        title: String,
+        allowLeftClick: Boolean = true,
+        onClear: (() -> Unit)? = null,
+        onCaptured: (String) -> Unit
+    ) {
         val ctx = dialogContext()
         val svc = ShizukuServiceManager.service
         runCatching { svc?.beginRawKeyCapture() }
@@ -2257,14 +2321,21 @@ class FloatingOverlayService : Service() {
         scroll.addView(container)
 
         var completed = false
-        val dlg = AlertDialog.Builder(ctx)
+        val dlgBuilder = AlertDialog.Builder(ctx)
             .setTitle(title)
             .setView(scroll)
             .setNegativeButton(R.string.cancel) { _, _ ->
                 completed = true
                 runCatching { svc?.cancelRawKeyCapture() }
             }
-            .create()
+        if (onClear != null) {
+            dlgBuilder.setNeutralButton(R.string.remove) { _, _ ->
+                completed = true
+                runCatching { svc?.cancelRawKeyCapture() }
+                onClear()
+            }
+        }
+        val dlg = dlgBuilder.create()
 
         fun finishWith(key: String) {
             if (completed) return

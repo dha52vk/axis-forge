@@ -631,6 +631,18 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
             synchronized(this) { evSecondary = true }
             return
         }
+        if (pressed && profile.slotSwitchKeys.isNotEmpty()) {
+            val matchedSlot = profile.slotSwitchKeys.entries.firstOrNull { (_, raw) ->
+                raw.isNotEmpty() && EvdevKeyMapper.normalize(raw) == keyName
+            }?.key
+            if (matchedSlot != null && matchedSlot > 0) {
+                synchronized(this) {
+                    evMappingTarget = matchedSlot
+                    evSecondary = true
+                }
+                return
+            }
+        }
 
         if (paused) {
             if (keyName == "BTN_LEFT" && !inputDisabled && !capturingKey) {

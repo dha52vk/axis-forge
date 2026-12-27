@@ -25,6 +25,7 @@ data class KeyMapProfile(
     val hideOverlayKey: String = "",
     val mapperToggleKey: String = "",
     val mappingSwitchKey: String = "",
+    val slotSwitchKeys: Map<Int, String> = emptyMap(),
     val autoClicks: List<AutoTapConfig> = emptyList(),
     val autoTaps: List<AutoTapConfig> = emptyList(),
     val macros: List<MacroConfig> = emptyList(),
@@ -44,6 +45,11 @@ data class KeyMapProfile(
         put("hideOverlayKey", hideOverlayKey)
         put("mapperToggleKey", mapperToggleKey)
         put("mappingSwitchKey", mappingSwitchKey)
+        put("slotSwitchKeys", JSONObject().apply {
+            slotSwitchKeys.forEach { (slot, key) ->
+                if (slot > 0 && key.isNotEmpty()) put(slot.toString(), key)
+            }
+        })
         put("autoTaps", JSONArray().apply { autoTaps.forEach { put(it.toJson()) } })
         put("macros", JSONArray().apply { macros.forEach { put(it.toJson()) } })
         put("radials", JSONArray().apply { radials.forEach { put(it.toJson()) } })
@@ -66,6 +72,11 @@ data class KeyMapProfile(
         dest.writeString(hideOverlayKey)
         dest.writeString(mapperToggleKey)
         dest.writeString(mappingSwitchKey)
+        dest.writeInt(slotSwitchKeys.size)
+        slotSwitchKeys.forEach { (slot, key) ->
+            dest.writeInt(slot)
+            dest.writeString(key)
+        }
         dest.writeTypedList(autoClicks)
         dest.writeTypedList(autoTaps)
         dest.writeTypedList(macros)
@@ -106,6 +117,20 @@ data class KeyMapProfile(
                     releaseArr.optJSONObject(i)?.let { add(ReleaseTapConfig.fromJson(it)) }
                 }
             }
+            val slotKeysObj = json.optJSONObject("slotSwitchKeys")
+            val slotSwitchKeys = buildMap {
+                if (slotKeysObj != null) {
+                    val it = slotKeysObj.keys()
+                    while (it.hasNext()) {
+                        val k = it.next()
+                        val slotNum = k.toIntOrNull()
+                        val v = slotKeysObj.optString(k, "")
+                        if (slotNum != null && slotNum > 0 && v.isNotEmpty()) {
+                            put(slotNum, v)
+                        }
+                    }
+                }
+            }
             return KeyMapProfile(
                 packageName = json.optString("packageName", ""),
                 name = json.optString("name", ""),
@@ -118,6 +143,7 @@ data class KeyMapProfile(
                 hideOverlayKey = json.optString("hideOverlayKey", ""),
                 mapperToggleKey = json.optString("mapperToggleKey", ""),
                 mappingSwitchKey = json.optString("mappingSwitchKey", ""),
+                slotSwitchKeys = slotSwitchKeys,
                 autoClicks = emptyList(),
                 autoTaps = autoTaps,
                 macros = macros,
@@ -132,24 +158,46 @@ data class KeyMapProfile(
         @JvmField
         val CREATOR: Parcelable.Creator<KeyMapProfile> = object : Parcelable.Creator<KeyMapProfile> {
             @Suppress("DEPRECATION")
-            override fun createFromParcel(source: Parcel): KeyMapProfile = KeyMapProfile(
-                packageName = source.readString().orEmpty(),
-                name = source.readString().orEmpty(),
-                screenWidth = source.readInt(),
-                screenHeight = source.readInt(),
-                keys = source.createTypedArrayList(MappedKey.CREATOR) ?: emptyList(),
-                fpsCamera = source.readParcelable(FpsCameraConfig::class.java.classLoader) ?: FpsCameraConfig(),
-                joystick = source.readParcelable(JoystickConfig::class.java.classLoader) ?: JoystickConfig(),
-                virtualMouse = source.readParcelable(VirtualMouseConfig::class.java.classLoader) ?: VirtualMouseConfig(),
-                hideOverlayKey = source.readString().orEmpty(),
-                mapperToggleKey = source.readString().orEmpty(),
-                mappingSwitchKey = source.readString().orEmpty(),
-                autoClicks = source.createTypedArrayList(AutoTapConfig.CREATOR) ?: emptyList(),
-                autoTaps = source.createTypedArrayList(AutoTapConfig.CREATOR) ?: emptyList(),
-                macros = source.createTypedArrayList(MacroConfig.CREATOR) ?: emptyList(),
-                radials = source.createTypedArrayList(RadialConfig.CREATOR) ?: emptyList(),
-                releaseTaps = source.createTypedArrayList(ReleaseTapConfig.CREATOR) ?: emptyList()
-            )
+            override fun createFromParcel(source: Parcel): KeyMapProfile {
+                val pkgName = source.readString().orEmpty()
+                val profileName = source.readString().orEmpty()
+                val sw = source.readInt()
+                val sh = source.readInt()
+                val keyList = source.createTypedArrayList(MappedKey.CREATOR) ?: emptyList()
+                val fps = source.readParcelable(FpsCameraConfig::class.java.classLoader) ?: FpsCameraConfig()
+                val joy = source.readParcelable(JoystickConfig::class.java.classLoader) ?: JoystickConfig()
+                val vm = source.readParcelable(VirtualMouseConfig::class.java.classLoader) ?: VirtualMouseConfig()
+                val hideKey = source.readString().orEmpty()
+                val toggleKey = source.readString().orEmpty()
+                val switchKey = source.readString().orEmpty()
+                val slotKeyCount = source.readInt().coerceAtLeast(0)
+                val slotKeys = buildMap {
+                    repeat(slotKeyCount) {
+                        val s = source.readInt()
+                        val k = source.readString().orEmpty()
+                        if (s > 0 && k.isNotEmpty()) put(s, k)
+                    }
+                }
+                return KeyMapProfile(
+                    packageName = pkgName,
+                    name = profileName,
+                    screenWidth = sw,
+                    screenHeight = sh,
+                    keys = keyList,
+                    fpsCamera = fps,
+                    joystick = joy,
+                    virtualMouse = vm,
+                    hideOverlayKey = hideKey,
+                    mapperToggleKey = toggleKey,
+                    mappingSwitchKey = switchKey,
+                    slotSwitchKeys = slotKeys,
+                    autoClicks = source.createTypedArrayList(AutoTapConfig.CREATOR) ?: emptyList(),
+                    autoTaps = source.createTypedArrayList(AutoTapConfig.CREATOR) ?: emptyList(),
+                    macros = source.createTypedArrayList(MacroConfig.CREATOR) ?: emptyList(),
+                    radials = source.createTypedArrayList(RadialConfig.CREATOR) ?: emptyList(),
+                    releaseTaps = source.createTypedArrayList(ReleaseTapConfig.CREATOR) ?: emptyList()
+                )
+            }
 
             override fun newArray(size: Int): Array<KeyMapProfile?> = arrayOfNulls(size)
         }

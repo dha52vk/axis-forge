@@ -142,6 +142,42 @@ object AppPreferences {
         mappingSlotsPrefs(context).edit().putString("switch_key_$pkg", key).apply()
     }
 
+    fun getSlotSwitchKey(context: Context, pkg: String, slot: Int): String =
+        keyPositionsPrefs(context)
+            .getString(KeyPositionManager.slotKey(pkg, "slot_switch_key", slot), "")
+            .orEmpty()
+
+    fun setSlotSwitchKey(context: Context, pkg: String, slot: Int, key: String) {
+        val normalized = if (key.isBlank()) "" else EvdevKeyMapper.normalize(key)
+        val kp = keyPositionsPrefs(context)
+        val ed = kp.edit()
+        if (normalized.isNotEmpty()) {
+            val count = getSlotCount(context, pkg)
+            for (s in 1..count) {
+                if (s != slot) {
+                    val existing = getSlotSwitchKey(context, pkg, s)
+                    if (existing.isNotEmpty() && EvdevKeyMapper.normalize(existing) == normalized) {
+                        ed.remove(KeyPositionManager.slotKey(pkg, "slot_switch_key", s))
+                    }
+                }
+            }
+            ed.putString(KeyPositionManager.slotKey(pkg, "slot_switch_key", slot), normalized)
+        } else {
+            ed.remove(KeyPositionManager.slotKey(pkg, "slot_switch_key", slot))
+        }
+        ed.apply()
+    }
+
+    fun getAllSlotSwitchKeys(context: Context, pkg: String): Map<Int, String> {
+        val count = getSlotCount(context, pkg)
+        return buildMap {
+            for (s in 1..count) {
+                val k = getSlotSwitchKey(context, pkg, s)
+                if (k.isNotEmpty()) put(s, k)
+            }
+        }
+    }
+
     fun getSlotName(context: Context, pkg: String, slot: Int): String {
         val key = "slot_name${KeyPositionManager.slotSuffix(slot)}_$pkg"
         val raw = keyPositionsPrefs(context).getString(key, null)
@@ -211,7 +247,7 @@ object AppPreferences {
             "fps_edge_reset_mode", "fps_cursor_restore_mode", "mouse_polling_rate", "joy_delay",
             "joy_key_up", "joy_key_down", "joy_key_left", "joy_key_right",
             "joy_opposite_cancellation", "hide_overlay_key", "hide_overlay_posx",
-            "hide_overlay_posy", "mapper_toggle_key", "slot_name"
+            "hide_overlay_posy", "mapper_toggle_key", "slot_name", "slot_switch_key"
         )
         for (i in slot until count) {
             slotKeys.forEach { base ->
@@ -241,7 +277,7 @@ object AppPreferences {
     // --- Export / Import JSON (standard format: app, settings, keyPositions, keyPositions2, ...) ---
     private val JSON_ARRAY_KEYS = setOf("positions", "auto_taps", "macros", "radials", "release_taps")
     private val JSON_STRING_KEYS = setOf(
-        "slot_name", "fps_trigger", "hide_overlay_key", "mapper_toggle_key",
+        "slot_name", "slot_switch_key", "fps_trigger", "hide_overlay_key", "mapper_toggle_key",
         "joy_key_up", "joy_key_down", "joy_key_left", "joy_key_right"
     )
     private val JSON_FLOAT_KEYS = setOf(
@@ -1098,6 +1134,7 @@ object AppPreferences {
                 .let { if (EvdevKeyMapper.normalize(it) == "BTN_LEFT") "" else it },
             mapperToggleKey = kp.getString(KeyPositionManager.mapperToggleKey(pkg, slot), "").orEmpty(),
             mappingSwitchKey = getSwitchKey(context, pkg),
+            slotSwitchKeys = getAllSlotSwitchKeys(context, pkg),
             autoTaps = autoTaps,
             macros = macros,
             radials = radials,
