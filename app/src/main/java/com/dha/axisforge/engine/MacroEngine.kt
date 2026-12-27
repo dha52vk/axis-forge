@@ -146,7 +146,9 @@ class MacroEngine(
                     val body = if (endIdx > i) lines.subList(i + 1, endIdx) else emptyList()
                     var count = 0
                     while (!cancelled.get() && (!loopStopOnRelease || keyHeld.get()) && (isHoldLoop || count < maxIterations)) {
-                        executeBlock(runId, body, cancelled, keyHeld, loopStopOnRelease)
+                        // Let the started iteration finish its full body (including any trailing sleep cooldown)
+                        // while activeMacros stays locked; keyHeld is checked before starting the next iteration.
+                        executeBlock(runId, body, cancelled, keyHeld, stopOnRelease = false)
                         count++
                         if (isHoldLoop && body.isEmpty()) break
                     }
