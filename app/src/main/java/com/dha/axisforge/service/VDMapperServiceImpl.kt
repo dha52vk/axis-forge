@@ -551,8 +551,14 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
         macroEngine.stopAll()
         autoTapFlags.values.forEach { it.set(false) }
         autoTapFlags.clear()
+        activeRadials.values.forEach { injector.up(it.pointerId, it.curX, it.curY) }
         activeRadials.clear()
+        activeKeyPointers.forEach { (ptrId, pos) -> injector.up(ptrId, pos.first, pos.second) }
         activeKeyPointers.clear()
+        releaseVirtualMouseIfDown()
+        pressedKeys.clear()
+        adsActive = false
+        adsDownTimeMs = 0L
         resetJoystickState()
         liftAimPointer()
     }
@@ -563,13 +569,19 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
         if (!fpsMode) {
             adsActive = false
             adsDownTimeMs = 0L
+            // Release any mapped BTN_LEFT fire/hold touch before switching to virtual cursor mode
+            releaseMappedPointersForKey("BTN_LEFT")
             liftAimPointer()
             if (profile.fpsCamera.cursorRestoreMode == 0) {
                 mouseX = screenWidth / 2f
                 mouseY = screenHeight / 2f
             }
-        } else if (profile.fpsCamera.enabled) {
-            ensureAimDown()
+        } else {
+            // Release any held virtual-mouse touch before entering FPS Look
+            releaseVirtualMouseIfDown()
+            if (profile.fpsCamera.enabled) {
+                ensureAimDown()
+            }
         }
     }
 
@@ -652,11 +664,12 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
 
         if (paused) {
             if (keyName == "BTN_LEFT" && !inputDisabled && !capturingKey) {
-                mouseDown = pressed
                 if (pressed) {
+                    mouseDown = true
                     injector.down(PTR_VIRTUAL_MOUSE, mouseX, mouseY)
                 } else {
-                    injector.up(PTR_VIRTUAL_MOUSE, mouseX, mouseY)
+                    releaseVirtualMouseIfDown()
+                    releaseMappedPointersForKey("BTN_LEFT")
                 }
                 return
             }
@@ -666,10 +679,43 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
         handleKeyEvent(keyName, pressed)
     }
 
+    private fun releaseVirtualMouseIfDown() {
+        if (mouseDown) {
+            mouseDown = false
+            injector.up(PTR_VIRTUAL_MOUSE, mouseX, mouseY)
+        }
+    }
+
+    private fun releaseMappedPointersForKey(rawKey: String) {
+        val key = EvdevKeyMapper.normalize(rawKey)
+        autoTapFlags.remove(key)?.set(false)
+        activeRadials.remove(key)?.let { state ->
+            injector.up(state.pointerId, state.curX, state.curY)
+        }
+        profile.macros.firstOrNull { EvdevKeyMapper.normalize(it.key) == key }?.let { m ->
+            macroEngine.onMacroKeyUp(key, m.text)
+        }
+        profile.keys
+            .filter { EvdevKeyMapper.normalize(it.keyCode) == key }
+            .take(5)
+            .forEachIndexed { idx, mk ->
+                if (mk.actionType == KeyActionType.TAP || mk.actionType == KeyActionType.HOLD) {
+                    val ptrId = PTR_KEY_BASE + (((key.hashCode() and 0x7fffffff) % 10000).toLong() * 10L) + idx
+                    activeKeyPointers.remove(ptrId)?.let { prev ->
+                        injector.up(ptrId, prev.first, prev.second)
+                    }
+                }
+            }
+    }
+
     private fun releaseKeyStateIfHeld(rawKey: String) {
         val key = EvdevKeyMapper.normalize(rawKey)
         pressedKeys.remove(key)
         if (EvdevKeyMapper.isShiftKey(key)) shiftPressed = false
+        if (key == "BTN_LEFT") {
+            releaseVirtualMouseIfDown()
+        }
+        releaseMappedPointersForKey(key)
         val joy = profile.joystick
         val joyMatched = synchronized(joystickLock) {
             when (key) {
@@ -809,16 +855,23 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
         }
 
         // Virtual mouse click when cursor is visible (not in FPS mode)
-        if (!fpsMode && key == "BTN_LEFT") {
-            mouseDown = pressed
-            if (pressed) {
-                synchronized(this) { evMouseClick = true }
-                val (rx, ry) = applyRandomOffset(mouseX, mouseY, randomClickEnabled, randomClickRadius)
-                injector.down(PTR_VIRTUAL_MOUSE, rx, ry)
-            } else {
-                injector.up(PTR_VIRTUAL_MOUSE, mouseX, mouseY)
+        // Always release any mismatched BTN_LEFT pointer across fpsMode transitions so neither
+        // virtual mouse nor mapped fire/hold touch can ever get stuck down.
+        if (key == "BTN_LEFT") {
+            if (!fpsMode) {
+                if (pressed) {
+                    mouseDown = true
+                    synchronized(this) { evMouseClick = true }
+                    val (rx, ry) = applyRandomOffset(mouseX, mouseY, randomClickEnabled, randomClickRadius)
+                    injector.down(PTR_VIRTUAL_MOUSE, rx, ry)
+                } else {
+                    releaseVirtualMouseIfDown()
+                    releaseMappedPointersForKey("BTN_LEFT")
+                }
+                return
+            } else if (!pressed) {
+                releaseVirtualMouseIfDown()
             }
-            return
         }
 
         // Joystick WASD keys
