@@ -3591,41 +3591,38 @@ class FloatingOverlayService : Service() {
             }
         )
 
-        // Live preview canvas
+        // Live 1:1 true-size preview canvas using exact OverlayKeyView.drawCrosshair
         val previewPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val previewDensity = this@FloatingOverlayService.resources.displayMetrics.density
         val previewBox = object : View(ctx) {
             override fun onDraw(canvas: Canvas) {
                 super.onDraw(canvas)
                 val cx = width / 2f
                 val cy = height / 2f
-                val d = resources.displayMetrics.density
-                previewPaint.color = chosenColor
-                if (outOn) {
-                    previewPaint.style = Paint.Style.STROKE
-                    previewPaint.strokeWidth = (thickVal * d * 0.5f).coerceAtLeast(1.5f)
-                    canvas.drawCircle(cx, cy, (outerVal * d * 0.22f).coerceAtLeast(4f), previewPaint)
-                }
-                if (lineOn) {
-                    previewPaint.style = Paint.Style.STROKE
-                    previewPaint.strokeWidth = (thickVal * d * 0.5f).coerceAtLeast(1.5f)
-                    val gap = offVal * d * 0.22f
-                    val len = (sizeVal * d * 0.22f).coerceAtLeast(2f)
-                    canvas.drawLine(cx - gap - len, cy, cx - gap, cy, previewPaint)
-                    canvas.drawLine(cx + gap, cy, cx + gap + len, cy, previewPaint)
-                    canvas.drawLine(cx, cy - gap - len, cx, cy - gap, previewPaint)
-                    canvas.drawLine(cx, cy + gap, cx, cy + gap + len, previewPaint)
-                }
-                if (dotOn) {
-                    previewPaint.style = Paint.Style.FILL
-                    canvas.drawCircle(cx, cy, (thickVal * d * 0.35f).coerceAtLeast(2f), previewPaint)
-                }
+                val previewCfg = CrosshairConfig(
+                    dotEnabled = dotOn,
+                    lineEnabled = lineOn,
+                    outlineEnabled = outOn,
+                    color = chosenColor,
+                    thickness = thickVal,
+                    lineSize = sizeVal,
+                    lineOffset = offVal,
+                    outerSize = outerVal,
+                    customPosition = cur.customPosition,
+                    posX = cur.posX,
+                    posY = cur.posY
+                )
+                canvas.save()
+                canvas.clipRect(dp(1), dp(1), (width - dp(1)).coerceAtLeast(dp(1)), (height - dp(1)).coerceAtLeast(dp(1)))
+                OverlayKeyView.drawCrosshair(canvas, cx, cy, previewCfg, previewDensity, previewPaint)
+                canvas.restore()
             }
         }.apply {
-            background = makeCardBg(0xFF050914.toInt(), 10, STROKE_SUBTLE, 1)
+            background = makeCardBg(BG_ELEVATED, 0, STROKE_SUBTLE, 1)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(88)
-            ).apply { bottomMargin = dp(10) }
+                dp(120)
+            ).apply { bottomMargin = dp(12) }
         }
         root.addView(previewBox)
 
