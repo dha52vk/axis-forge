@@ -49,7 +49,13 @@ class MacroEngine(
         val normKey = EvdevKeyMapper.normalize(macroKey)
         val (pressLines, _) = splitOnRelease(script)
         val run = synchronized(activeMacros) {
-            if (activeMacros.containsKey(normKey)) return
+            val existing = activeMacros[normKey]
+            if (existing != null) {
+                // Re-arm keyHeld if the user presses again while the current loop iteration/sleep
+                // is still finishing, so hold-loops seamlessly continue without overlapping runs.
+                existing.keyHeld.set(true)
+                return
+            }
             val created = MacroRun(runId = nextRunId.getAndIncrement())
             activeMacros[normKey] = created
             runningTasks.add(created.cancelled)
