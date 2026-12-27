@@ -130,6 +130,7 @@ class FloatingOverlayService : Service() {
     private var hudOverlay: FrameLayout? = null
     private var hintsOverlay: FrameLayout? = null
     private var editorOverlay: FrameLayout? = null
+    private var editorGuideLayer: SwipeLineOverlayView? = null
     private var macroPickerOverlay: View? = null
     private var cursorView: FrameLayout? = null
     private var cursorIcon: ImageView? = null
@@ -770,6 +771,7 @@ class FloatingOverlayService : Service() {
         removeViewSafe(hudOverlay); hudOverlay = null
         hintsOverlay = null
         removeViewSafe(editorOverlay); editorOverlay = null
+        editorGuideLayer = null
         removeViewSafe(macroPickerOverlay); macroPickerOverlay = null
         removeViewSafe(cursorView); cursorView = null; cursorIcon = null; cursorParams = null
         lastCursorX = -1f
@@ -1392,6 +1394,7 @@ class FloatingOverlayService : Service() {
         removeViewSafe(menuView); menuView = null
         removeViewSafe(hintsOverlay); hintsOverlay = null
         removeViewSafe(editorOverlay); editorOverlay = null
+        editorGuideLayer = null
         removeViewSafe(macroPickerOverlay); macroPickerOverlay = null
         bubbleView?.visibility = View.GONE
 
@@ -1428,8 +1431,9 @@ class FloatingOverlayService : Service() {
         val root = editorOverlay ?: return
         root.removeAllViews()
 
-        // Swipe connector lines layer
+        // Swipe connector lines & alignment guides layer
         val lineLayer = SwipeLineOverlayView(this, positions, screenWidth, screenHeight)
+        editorGuideLayer = lineLayer
         root.addView(lineLayer, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT
@@ -1989,14 +1993,68 @@ class FloatingOverlayService : Service() {
                         view.layoutParams = lp
                         onResize(nw)
                     } else {
-                        lp.leftMargin = (startL + dx).coerceIn(0, (screenWidth - lp.width).coerceAtLeast(0))
-                        lp.topMargin = (startT + dy).coerceIn(0, (screenHeight - lp.height).coerceAtLeast(0))
+                        val rawLeft = (startL + dx).coerceIn(0, (screenWidth - lp.width).coerceAtLeast(0))
+                        val rawTop = (startT + dy).coerceIn(0, (screenHeight - lp.height).coerceAtLeast(0))
+                        var cx = rawLeft + lp.width / 2f
+                        var cy = rawTop + lp.height / 2f
+                        val snapThresh = dp(8).toFloat()
+                        var snapX: Float? = null
+                        var snapY: Float? = null
+                        var bestDistX = snapThresh + 1f
+                        var bestDistY = snapThresh + 1f
+
+                        fun testCandidateX(candX: Float) {
+                            val d = abs(cx - candX)
+                            if (d <= snapThresh && d < bestDistX) {
+                                bestDistX = d
+                                snapX = candX
+                            }
+                        }
+                        fun testCandidateY(candY: Float) {
+                            val d = abs(cy - candY)
+                            if (d <= snapThresh && d < bestDistY) {
+                                bestDistY = d
+                                snapY = candY
+                            }
+                        }
+
+                        // Screen center guides
+                        testCandidateX(screenWidth / 2f)
+                        testCandidateY(screenHeight / 2f)
+
+                        // Sibling widget center guides
+                        editorOverlay?.let { container ->
+                            for (i in 0 until container.childCount) {
+                                val child = container.getChildAt(i)
+                                if (child is OverlayKeyView && child !== view && child.width > 0 && child.height > 0) {
+                                    testCandidateX(child.left + child.width / 2f)
+                                    testCandidateY(child.top + child.height / 2f)
+                                }
+                            }
+                        }
+
+                        snapX?.let { cx = it }
+                        snapY?.let { cy = it }
+                        lp.leftMargin = (cx - lp.width / 2f).toInt().coerceIn(0, (screenWidth - lp.width).coerceAtLeast(0))
+                        lp.topMargin = (cy - lp.height / 2f).toInt().coerceIn(0, (screenHeight - lp.height).coerceAtLeast(0))
                         view.layoutParams = lp
+                        editorGuideLayer?.let { gl ->
+                            gl.guideX = snapX
+                            gl.guideY = snapY
+                            gl.invalidate()
+                        }
                         onMove(lp.leftMargin + lp.width / 2f, lp.topMargin + lp.height / 2f)
                     }
                     true
                 }
                 MotionEvent.ACTION_UP -> {
+                    editorGuideLayer?.let { gl ->
+                        if (gl.guideX != null || gl.guideY != null) {
+                            gl.guideX = null
+                            gl.guideY = null
+                            gl.invalidate()
+                        }
+                    }
                     if (deleted) {
                         deleted = false
                         return@setOnTouchListener true
@@ -2005,6 +2063,13 @@ class FloatingOverlayService : Service() {
                     true
                 }
                 MotionEvent.ACTION_CANCEL -> {
+                    editorGuideLayer?.let { gl ->
+                        if (gl.guideX != null || gl.guideY != null) {
+                            gl.guideX = null
+                            gl.guideY = null
+                            gl.invalidate()
+                        }
+                    }
                     deleted = false
                     true
                 }
@@ -4920,12 +4985,25 @@ class FloatingOverlayService : Service() {
         private val w: Int,
         private val h: Int
     ) : View(context) {
+        var guideX: Float? = null
+        var guideY: Float? = null
+
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xFF00BCD4.toInt()
             strokeWidth = 3f * resources.displayMetrics.density
         }
+        private val guidePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = ACCENT_PRIMARY
+            strokeWidth = 1f * resources.displayMetrics.density
+        }
 
         override fun onDraw(canvas: Canvas) {
+            guideX?.let { gx ->
+                canvas.drawLine(gx, 0f, gx, h.toFloat(), guidePaint)
+            }
+            guideY?.let { gy ->
+                canvas.drawLine(0f, gy, w.toFloat(), gy, guidePaint)
+            }
             positions.forEach { p ->
                 if (p.actionType == 2 && p.swipeEndX >= 0f && p.swipeEndY >= 0f) {
                     val sx = AppPreferences.coordToRatioX(p.x) * w
