@@ -69,6 +69,7 @@ import com.dha.axisforge.graphics.LaunchOptionsManager
 import com.dha.axisforge.graphics.FpsMonitor
 import com.dha.axisforge.graphics.ResolutionDpiManager
 import com.dha.axisforge.model.AppPreferences
+import com.dha.axisforge.model.CrosshairConfig
 import com.dha.axisforge.service.ShizukuServiceManager
 import com.dha.axisforge.ui.overlay.OverlayKeyView
 import java.io.File
