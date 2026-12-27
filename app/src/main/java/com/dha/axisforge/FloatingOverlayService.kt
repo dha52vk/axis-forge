@@ -1,6 +1,7 @@
 package com.dha.axisforge
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager
 import android.app.AlertDialog
 import android.app.Notification
 import android.app.NotificationChannel
@@ -25,6 +26,7 @@ import android.graphics.drawable.GradientDrawable
 import android.hardware.display.DisplayManager
 import android.hardware.input.InputManager
 import android.view.InputDevice
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -140,6 +142,11 @@ class FloatingOverlayService : Service() {
     private var hudStatusBar: LinearLayout? = null
     private var fpsBadge: TextView? = null
     private var mappingNameBadge: TextView? = null
+    private var tempBadge: TextView? = null
+    private var ramBadge: TextView? = null
+    private var cpuBadge: TextView? = null
+    private var prevCpuTotal: Long = 0L
+    private var prevCpuIdle: Long = 0L
     private var toastView: TextView? = null
     private var touchWarningView: LinearLayout? = null
     private var touchWarningVisible = false
@@ -337,23 +344,99 @@ class FloatingOverlayService : Service() {
         }
     }
 
+    private fun sampleCpuPercent(): Int? {
+        val raw = runCatching { ShizukuServiceManager.executeShell("head -n 1 /proc/stat") }.getOrNull().orEmpty().trim()
+        if (!raw.startsWith("cpu")) return null
+        val parts = raw.split(Regex("\\s+")).drop(1).mapNotNull { it.toLongOrNull() }
+        if (parts.size < 4) return null
+        val idle = parts[3] + (parts.getOrNull(4) ?: 0L)
+        val total = parts.sum()
+        val prevT = prevCpuTotal
+        val prevI = prevCpuIdle
+        prevCpuTotal = total
+        prevCpuIdle = idle
+        if (prevT <= 0L || total <= prevT) return null
+        val dTotal = total - prevT
+        val dIdle = (idle - prevI).coerceAtLeast(0L)
+        return (((dTotal - dIdle) * 100L) / dTotal).toInt().coerceIn(0, 100)
+    }
+
     private val fpsRunnable = object : Runnable {
         override fun run() {
             if (!fpsMonitoring || !inGame) return
+            val needFps = fpsBadge != null
+            val needTemp = tempBadge != null
+            val needRam = ramBadge != null
+            val needCpu = cpuBadge != null
+            if (!needFps && !needTemp && !needRam && !needCpu) return
             if (fpsCheckInFlight.compareAndSet(false, true)) {
                 fpsExecutor.execute {
-                    val fps = runCatching { fpsMonitor.sampleFps(targetPackage) }.getOrDefault(0)
+                    val fps = if (needFps) runCatching { fpsMonitor.sampleFps(targetPackage) }.getOrDefault(0) else 0
+                    val tempC = if (needTemp) {
+                        runCatching {
+                            val intent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                            val tenths = intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1) ?: -1
+                            if (tenths > 0) tenths / 10f else -1f
+                        }.getOrDefault(-1f)
+                    } else -1f
+                    val freeRamGb = if (needRam) {
+                        runCatching {
+                            val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+                            val mi = ActivityManager.MemoryInfo()
+                            am.getMemoryInfo(mi)
+                            mi.availMem / (1024f * 1024f * 1024f)
+                        }.getOrDefault(-1f)
+                    } else -1f
+                    val cpuPct = if (needCpu) sampleCpuPercent() else null
                     fpsCheckInFlight.set(false)
                     mainHandler.post {
-                        fpsBadge?.apply {
-                            text = "$fps FPS"
-                            setTextColor(
-                                when {
-                                    fps >= 50 -> 0xFF7FB87A.toInt()
-                                    fps >= 30 -> 0xFFD9923B.toInt()
-                                    else -> 0xFFD95C48.toInt()
-                                }
-                            )
+                        if (needTemp && tempC > 0f) {
+                            tempBadge?.apply {
+                                text = String.format(java.util.Locale.US, "%.0f°C", tempC)
+                                setTextColor(
+                                    when {
+                                        tempC < 38f -> 0xFF7FB87A.toInt()
+                                        tempC <= 42f -> 0xFFD9923B.toInt()
+                                        else -> 0xFFD95C48.toInt()
+                                    }
+                                )
+                            }
+                        }
+                        if (needRam && freeRamGb >= 0f) {
+                            ramBadge?.apply {
+                                text = String.format(java.util.Locale.US, "%.1fG", freeRamGb)
+                                setTextColor(
+                                    when {
+                                        freeRamGb >= 1.5f -> 0xFF7FB87A.toInt()
+                                        freeRamGb >= 0.8f -> 0xFFD9923B.toInt()
+                                        else -> 0xFFD95C48.toInt()
+                                    }
+                                )
+                            }
+                        }
+                        if (needCpu && cpuPct != null) {
+                            cpuBadge?.apply {
+                                text = "$cpuPct%"
+                                setTextColor(
+                                    when {
+                                        cpuPct < 60 -> 0xFF7FB87A.toInt()
+                                        cpuPct < 85 -> 0xFFD9923B.toInt()
+                                        else -> 0xFFD95C48.toInt()
+                                    }
+                                )
+                            }
+                        }
+                        if (needFps) {
+                            fpsBadge?.apply {
+                                text = "$fps FPS"
+                                setTextColor(
+                                    when {
+                                        fps >= 50 -> 0xFF7FB87A.toInt()
+                                        fps >= 30 -> 0xFFD9923B.toInt()
+                                        else -> 0xFFD95C48.toInt()
+                                    }
+                                )
+                            }
                         }
                     }
                 }
@@ -691,6 +774,11 @@ class FloatingOverlayService : Service() {
         hudStatusBar = null
         fpsBadge = null
         mappingNameBadge = null
+        tempBadge = null
+        ramBadge = null
+        cpuBadge = null
+        prevCpuTotal = 0L
+        prevCpuIdle = 0L
         toastView = null
         touchWarningView = null
         touchWarningVisible = false
@@ -3297,6 +3385,9 @@ class FloatingOverlayService : Service() {
         val swShift = makeSwitchRow(R.string.shift_wasd_mode, AppPreferences.getShiftWasdMode(this, targetPackage))
         val swFps = makeSwitchRow(R.string.show_fps, AppPreferences.getShowFps(this, targetPackage))
         val swMappingName = makeSwitchRow(R.string.show_mapping_name, AppPreferences.getShowMappingName(this, targetPackage))
+        val swTemp = makeSwitchRow(R.string.show_battery_temp, AppPreferences.getShowBatteryTemp(this, targetPackage))
+        val swRam = makeSwitchRow(R.string.show_ram, AppPreferences.getShowRam(this, targetPackage))
+        val swCpu = makeSwitchRow(R.string.show_cpu, AppPreferences.getShowCpu(this, targetPackage))
         val systemPtrOn = runCatching {
             Settings.System.getInt(contentResolver, "pointer_location", 0) != 0
         }.getOrDefault(false)
@@ -3397,6 +3488,9 @@ class FloatingOverlayService : Service() {
         body.addView(makeSectionHeader(ctx, "Display & Debug"))
         body.addView(swFps)
         body.addView(swMappingName)
+        body.addView(swTemp)
+        body.addView(swRam)
+        body.addView(swCpu)
         body.addView(swPtr)
         body.addView(swArea)
         val prevOpacity = AppPreferences.getOverlayOpacity(this, targetPackage)
@@ -3496,6 +3590,9 @@ class FloatingOverlayService : Service() {
             AppPreferences.setSwitchKey(this, targetPackage, pendingSwitchKey)
             AppPreferences.setShowFps(this, targetPackage, swFps.isChecked)
             AppPreferences.setShowMappingName(this, targetPackage, swMappingName.isChecked)
+            AppPreferences.setShowBatteryTemp(this, targetPackage, swTemp.isChecked)
+            AppPreferences.setShowRam(this, targetPackage, swRam.isChecked)
+            AppPreferences.setShowCpu(this, targetPackage, swCpu.isChecked)
             AppPreferences.setPointerLocation(this, targetPackage, swPtr.isChecked)
             AppPreferences.setCursorAreaLimit(this, targetPackage, swArea.isChecked)
             AppPreferences.setOverlayOpacity(this, targetPackage, seekOpacity.progress)
@@ -3959,14 +4056,23 @@ class FloatingOverlayService : Service() {
 
     private fun setupHudStatusOverlay() {
         hudStatusBar?.let { hudOverlay?.removeView(it) }
-        val showFps = AppPreferences.getShowFps(this, targetPackage)
         val showMapping = AppPreferences.getShowMappingName(this, targetPackage)
-        fpsMonitoring = showFps
+        val showTemp = AppPreferences.getShowBatteryTemp(this, targetPackage)
+        val showRam = AppPreferences.getShowRam(this, targetPackage)
+        val showCpu = AppPreferences.getShowCpu(this, targetPackage)
+        val showFps = AppPreferences.getShowFps(this, targetPackage)
+        val anyDynamic = showTemp || showRam || showCpu || showFps
+        fpsMonitoring = anyDynamic
         mainHandler.removeCallbacks(fpsRunnable)
-        if (!inGame || (!showFps && !showMapping)) {
+        prevCpuTotal = 0L
+        prevCpuIdle = 0L
+        if (!inGame || (!showMapping && !anyDynamic)) {
             hudStatusBar = null
             fpsBadge = null
             mappingNameBadge = null
+            tempBadge = null
+            ramBadge = null
+            cpuBadge = null
             return
         }
         val bar = LinearLayout(this).apply {
@@ -3977,7 +4083,36 @@ class FloatingOverlayService : Service() {
             isFocusableInTouchMode = false
             background = makeCardBg(BG_SURFACE, 0, STROKE_SUBTLE, 1)
         }
+        var itemCount = 0
+        fun addHudDividerIfNeeded() {
+            if (itemCount > 0) {
+                bar.addView(
+                    View(this).apply {
+                        setBackgroundColor(STROKE_SUBTLE)
+                        layoutParams = LinearLayout.LayoutParams(dp(1), dp(14))
+                    }
+                )
+            }
+            itemCount++
+        }
+        fun makeMetricBadge(initialText: String, desc: String, initialColor: Int): TextView = TextView(this).apply {
+            text = initialText
+            textSize = 12f
+            typeface = Typeface.MONOSPACE
+            fontFeatureSettings = "tnum"
+            includeFontPadding = false
+            contentDescription = desc
+            isClickable = false
+            isFocusable = false
+            isFocusableInTouchMode = false
+            setTextColor(initialColor)
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+        }
+
+        // Order from most stable (left) to most frequently changing (right):
+        // Mapping | Temp | RAM | CPU | FPS
         if (showMapping) {
+            addHudDividerIfNeeded()
             val tvMap = TextView(this).apply {
                 text = AppPreferences.getSlotName(this@FloatingOverlayService, targetPackage, activeSlot)
                 textSize = 12f
@@ -3998,28 +4133,33 @@ class FloatingOverlayService : Service() {
         } else {
             mappingNameBadge = null
         }
-        if (showMapping && showFps) {
-            bar.addView(
-                View(this).apply {
-                    setBackgroundColor(STROKE_SUBTLE)
-                    layoutParams = LinearLayout.LayoutParams(dp(1), dp(14))
-                }
-            )
+        if (showTemp) {
+            addHudDividerIfNeeded()
+            val tvTemp = makeMetricBadge("--°C", "Temp", TEXT_MUTED)
+            tempBadge = tvTemp
+            bar.addView(tvTemp)
+        } else {
+            tempBadge = null
+        }
+        if (showRam) {
+            addHudDividerIfNeeded()
+            val tvRam = makeMetricBadge("--G", "RAM", TEXT_MUTED)
+            ramBadge = tvRam
+            bar.addView(tvRam)
+        } else {
+            ramBadge = null
+        }
+        if (showCpu) {
+            addHudDividerIfNeeded()
+            val tvCpu = makeMetricBadge("--%", "CPU", TEXT_MUTED)
+            cpuBadge = tvCpu
+            bar.addView(tvCpu)
+        } else {
+            cpuBadge = null
         }
         if (showFps) {
-            val tvFps = TextView(this).apply {
-                text = "0 FPS"
-                textSize = 12f
-                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                fontFeatureSettings = "tnum"
-                includeFontPadding = false
-                contentDescription = "FPS"
-                isClickable = false
-                isFocusable = false
-                isFocusableInTouchMode = false
-                setTextColor(ACCENT_DANGER)
-                setPadding(dp(10), dp(4), dp(10), dp(4))
-            }
+            addHudDividerIfNeeded()
+            val tvFps = makeMetricBadge("0 FPS", "FPS", ACCENT_DANGER)
             fpsBadge = tvFps
             bar.addView(tvFps)
         } else {
@@ -4037,7 +4177,7 @@ class FloatingOverlayService : Service() {
                 bottomMargin = dp(12)
             }
         )
-        if (showFps) {
+        if (anyDynamic) {
             mainHandler.post(fpsRunnable)
         }
     }

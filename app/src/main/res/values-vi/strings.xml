@@ -235,8 +235,11 @@ Cao: Nặng hơn"</string>
     <string name="shizuku_install_message">Vui lòng cài đặt Shizuku từ Play Store hoặc GitHub.</string>
     <string name="shizuku_not_connected">Không thể kết nối với Shizuku Input</string>
     <string name="shizuku_not_installed">Shizuku chưa được cài đặt</string>
+    <string name="show_battery_temp">Hiện nhiệt độ pin</string>
+    <string name="show_cpu">Hiện tải CPU</string>
     <string name="show_fps">Hiện FPS</string>
     <string name="show_mapping_name">Hiện tên mapping</string>
+    <string name="show_ram">Hiện RAM trống</string>
     <string name="size_format">Kích thước con trỏ: %d px</string>
     <string name="texture_detail_extremely_low">Cực thấp</string>
     <string name="texture_detail_light">Nhẹ</string>

@@ -779,6 +779,27 @@ object AppPreferences {
         enginePrefs(context).edit().putBoolean(KeyPositionManager.settingKey("show_mapping_name", pkg), enabled).apply()
     }
 
+    fun getShowBatteryTemp(context: Context, pkg: String): Boolean =
+        enginePrefs(context).getBoolean(KeyPositionManager.settingKey("show_battery_temp", pkg), false)
+
+    fun setShowBatteryTemp(context: Context, pkg: String, enabled: Boolean) {
+        enginePrefs(context).edit().putBoolean(KeyPositionManager.settingKey("show_battery_temp", pkg), enabled).apply()
+    }
+
+    fun getShowRam(context: Context, pkg: String): Boolean =
+        enginePrefs(context).getBoolean(KeyPositionManager.settingKey("show_ram", pkg), false)
+
+    fun setShowRam(context: Context, pkg: String, enabled: Boolean) {
+        enginePrefs(context).edit().putBoolean(KeyPositionManager.settingKey("show_ram", pkg), enabled).apply()
+    }
+
+    fun getShowCpu(context: Context, pkg: String): Boolean =
+        enginePrefs(context).getBoolean(KeyPositionManager.settingKey("show_cpu", pkg), false)
+
+    fun setShowCpu(context: Context, pkg: String, enabled: Boolean) {
+        enginePrefs(context).edit().putBoolean(KeyPositionManager.settingKey("show_cpu", pkg), enabled).apply()
+    }
+
     data class LaunchOptions(
         val disableAutoBrightness: Boolean = false,
         val enableDnd: Boolean = false,
