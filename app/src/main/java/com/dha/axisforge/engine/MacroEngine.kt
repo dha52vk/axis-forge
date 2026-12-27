@@ -38,7 +38,8 @@ class MacroEngine(
     private class MacroRun(
         val runId: Long,
         val cancelled: AtomicBoolean = AtomicBoolean(false),
-        val keyHeld: AtomicBoolean = AtomicBoolean(true)
+        val keyHeld: AtomicBoolean = AtomicBoolean(true),
+        val retriggered: AtomicBoolean = AtomicBoolean(false)
     )
 
     private val activeMacros = mutableMapOf<String, MacroRun>()
@@ -54,6 +55,7 @@ class MacroEngine(
                 // Re-arm keyHeld if the user presses again while the current loop iteration/sleep
                 // is still finishing, so hold-loops seamlessly continue without overlapping runs.
                 existing.keyHeld.set(true)
+                existing.retriggered.set(true)
                 return
             }
             val created = MacroRun(runId = nextRunId.getAndIncrement())
@@ -63,7 +65,10 @@ class MacroEngine(
         }
         executor.execute {
             try {
-                executeBlock(run.runId, pressLines, run.cancelled, run.keyHeld, stopOnRelease = false)
+                do {
+                    run.retriggered.set(false)
+                    executeBlock(run.runId, pressLines, run.cancelled, run.keyHeld, stopOnRelease = false)
+                } while (!run.cancelled.get() && run.keyHeld.get() && run.retriggered.get())
             } finally {
                 synchronized(activeMacros) {
                     if (activeMacros[normKey] === run) activeMacros.remove(normKey)
