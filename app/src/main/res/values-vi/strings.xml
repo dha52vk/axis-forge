@@ -73,8 +73,6 @@
     <string name="fps_cursor_restore_last">Vị trí cuối cùng</string>
     <string name="fps_cursor_restore_title">Vị trí hiện lại chuột</string>
     <string name="fps_only_crosshair">Ẩn tâm ngắm ngoài FPS Look</string>
-    <string name="fps_res_mode_classic">Cổ điển (Khoảng cách)</string>
-    <string name="fps_res_mode_velocity">Vẩy 1:1 (Vận tốc)</string>
     <string name="fps_resistance_section">Kháng nhạy</string>
     <string name="fps_sens_section">Độ nhạy</string>
     <string name="fps_trigger_section">Kích hoạt &amp; kích thước</string>

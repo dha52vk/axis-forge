@@ -218,7 +218,6 @@ object AppPreferences {
             "fps_resistance_off", "fps_resistance_y", "fps_resistance_off_y",
             "fps_edge_reset_mode", "fps_cursor_restore_mode", "mouse_polling_rate", "joy_delay",
             "fps_ads_enabled", "fps_ads_key", "fps_ads_mode", "fps_ads_sens_x", "fps_ads_sens_y",
-            "fps_resistance_mode_x", "fps_sens_x_vel", "fps_resistance_x_vel",
             "joy_key_up", "joy_key_down", "joy_key_left", "joy_key_right",
             "joy_opposite_cancellation", "hide_overlay_key", "hide_overlay_posx",
             "hide_overlay_posy", "mapper_toggle_key"
@@ -255,7 +254,6 @@ object AppPreferences {
             "fps_resistance_off", "fps_resistance_y", "fps_resistance_off_y",
             "fps_edge_reset_mode", "fps_cursor_restore_mode", "mouse_polling_rate", "joy_delay",
             "fps_ads_enabled", "fps_ads_key", "fps_ads_mode", "fps_ads_sens_x", "fps_ads_sens_y",
-            "fps_resistance_mode_x", "fps_sens_x_vel", "fps_resistance_x_vel",
             "joy_key_up", "joy_key_down", "joy_key_left", "joy_key_right",
             "joy_opposite_cancellation", "hide_overlay_key", "hide_overlay_posx",
             "hide_overlay_posy", "mapper_toggle_key", "slot_name", "slot_switch_key"
@@ -293,7 +291,6 @@ object AppPreferences {
     )
     private val JSON_FLOAT_KEYS = setOf(
         "fps_sens_x", "fps_sens_y", "fps_resistance", "fps_resistance_y",
-        "fps_sens_x_vel", "fps_resistance_x_vel",
         "fps_ads_sens_x", "fps_ads_sens_y",
         "hide_overlay_posx", "hide_overlay_posy"
     )
@@ -303,7 +300,7 @@ object AppPreferences {
     )
     private val JSON_INT_KEYS = setOf(
         "fps_edge_reset_mode", "fps_cursor_restore_mode", "mouse_polling_rate", "joy_delay",
-        "fps_ads_mode", "fps_resistance_mode_x"
+        "fps_ads_mode"
     )
     private val SETTINGS_BOOL_KEYS = setOf(
         "shift_wasd_mode", "show_fps", "show_mapping_name", "show_battery_temp", "show_ram", "show_cpu",
@@ -1114,19 +1111,8 @@ object AppPreferences {
             }
         }
 
-        val resModeX = kp.getInt(KeyPositionManager.slotKey(pkg, "fps_resistance_mode_x", slot), 0).coerceIn(0, 1)
-        val classicSensX = kp.getFloat(KeyPositionManager.fpsSensXKey(pkg, slot), 1.0f)
-        val velSensXKey = KeyPositionManager.slotKey(pkg, "fps_sens_x_vel", slot)
-        val activeSensX = if (resModeX == 1 && kp.contains(velSensXKey)) {
-            kp.getFloat(velSensXKey, classicSensX)
-        } else classicSensX
-
         val resistOffX = kp.getBoolean(KeyPositionManager.fpsResistanceOffKey(pkg, slot), false)
-        val resistX = if (resistOffX) 0f else if (resModeX == 1) {
-            kp.getFloat(KeyPositionManager.slotKey(pkg, "fps_resistance_x_vel", slot), 50.0f)
-        } else {
-            kp.getFloat(KeyPositionManager.fpsResistanceKey(pkg, slot), 0.5f)
-        }
+        val resistX = if (resistOffX) 0f else kp.getFloat(KeyPositionManager.fpsResistanceKey(pkg, slot), 0.5f)
         val resistOffY = kp.getBoolean(KeyPositionManager.fpsResistanceOffYKey(pkg, slot), true)
         val resistY = if (resistOffY) 0f else kp.getFloat(KeyPositionManager.fpsResistanceYKey(pkg, slot), 50.0f)
 
@@ -1136,7 +1122,7 @@ object AppPreferences {
             centerY = fpsCenterY,
             radius = 300,
             sensitivity = 1.0f,
-            sensitivityX = activeSensX,
+            sensitivityX = kp.getFloat(KeyPositionManager.fpsSensXKey(pkg, slot), 1.0f),
             sensitivityY = kp.getFloat(KeyPositionManager.fpsSensYKey(pkg, slot), 1.0f),
             invertX = kp.getBoolean(KeyPositionManager.slotKey(pkg, "fps_invert_x", slot), false),
             invertY = kp.getBoolean(KeyPositionManager.slotKey(pkg, "fps_invert_y", slot), false),
@@ -1151,7 +1137,6 @@ object AppPreferences {
             adsMode = kp.getInt(KeyPositionManager.slotKey(pkg, "fps_ads_mode", slot), 0).coerceIn(0, 2),
             adsSensitivityX = kp.getFloat(KeyPositionManager.slotKey(pkg, "fps_ads_sens_x", slot), 0.6f),
             adsSensitivityY = kp.getFloat(KeyPositionManager.slotKey(pkg, "fps_ads_sens_y", slot), 0.6f),
-            resistanceModeX = resModeX,
             displayDensityDpi = context.resources.displayMetrics.densityDpi
         )
 

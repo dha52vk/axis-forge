@@ -104,7 +104,6 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
     private var aimAnchorX = 0f
     private var aimAnchorY = 0f
     private var lastMouseNs = 0L
-    private var lastMouseXNs = 0L
     private var lastMouseYNs = 0L
 
     // Joystick state (guarded by joystickLock to prevent release/interpolation race conditions)
@@ -805,7 +804,6 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
             injector.cancelAll()
             aimDown = false
             lastMouseNs = 0L
-            lastMouseXNs = 0L
             lastMouseYNs = 0L
             synchronized(joystickLock) {
                 joyInterpRunnable?.let { handler.removeCallbacks(it) }
@@ -838,7 +836,6 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
             liftAimPointer()
             aimDown = false
             lastMouseNs = 0L
-            lastMouseXNs = 0L
             lastMouseYNs = 0L
             ensureAimDown()
         }
@@ -1061,7 +1058,6 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
             aimY = cy
             aimAnchorX = cx
             aimAnchorY = cy
-            lastMouseXNs = 0L
             aimDown = true
             injector.down(PTR_FPS_AIM, aimX, aimY)
         }
@@ -1077,9 +1073,6 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
     private fun handleFpsMouseDelta(dx: Int, dy: Int, count: Int) {
         val cfg = profile.fpsCamera
         ensureAimDown()
-
-        val prevAimX = aimX
-        val prevAimY = aimY
 
         val baseSensX = if (cfg.adsEnabled && adsActive) cfg.adsSensitivityX else cfg.sensitivityX
         val baseSensY = if (cfg.adsEnabled && adsActive) cfg.adsSensitivityY else cfg.sensitivityY
@@ -1114,33 +1107,14 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
             } else 1f
             if (dy != 0) lastMouseYNs = nowNs
 
-            if (cfg.resistanceModeX == 1) {
+            val dpiScale = 326f / max(1, densityDpi)
+            for (s in 0 until substeps) {
                 val factorX = if (resX > 0f && dx != 0) {
-                    val rawDtX = (nowNs - lastMouseXNs).coerceAtLeast(1L)
-                    val dtX = if (rawDtX in (targetPeriod / 2)..(3 * targetPeriod + 1_000_000L)) rawDtX else targetPeriod
-                    val velX = abs(dx) * 1_000_000f / max(1L, dtX)
-                    val microDeadzone = 1.8f
-                    if (velX <= microDeadzone) {
-                        1f
-                    } else {
-                        val vNorm = (velX - microDeadzone) / 300f
-                        (1f / (1f + (resX / 150f) * 20f * 48f * vNorm * vNorm)).coerceIn(0.05f, 1f)
-                    }
+                    val dist = abs(aimX - aimAnchorX)
+                    val t = ((dist + abs(stepX) * 0.5f) * dpiScale) / 300f
+                    (30f / (resX * (t * 3f + 1f))).coerceIn(0f, 1f)
                 } else 1f
-                aimX += dx * sensX * factorX * invX
-            } else {
-                val dpiScale = 326f / 420f
-                for (s in 0 until substeps) {
-                    val factorX = if (resX > 0f && dx != 0) {
-                        val dist = abs(aimX - aimAnchorX)
-                        val t = ((dist + abs(stepX) * 0.5f) * dpiScale) / 300f
-                        (30f / (resX * (t * 3f + 1f))).coerceIn(0f, 1f)
-                    } else 1f
-                    aimX += stepX * sensX * factorX * invX
-                }
-            }
-            if (dx != 0) {
-                lastMouseXNs = nowNs
+                aimX += stepX * sensX * factorX * invX
             }
             aimY += stepY * substeps * sensY * factorY * invY
         }
@@ -1154,19 +1128,13 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
         }
 
         if (outOfBounds) {
-            val deltaAimX = aimX - prevAimX
-            val deltaAimY = aimY - prevAimY
             val cx = cfg.centerX.takeIf { it > 0 }?.toFloat() ?: (screenWidth * 0.72f)
             val cy = cfg.centerY.takeIf { it > 0 }?.toFloat() ?: (screenHeight * 0.5f)
-            injector.up(PTR_FPS_AIM, prevAimX, prevAimY)
+            injector.up(PTR_FPS_AIM, aimX, aimY)
             aimX = cx
             aimY = cy
             aimAnchorX = cx
-            aimAnchorY = cy
             injector.down(PTR_FPS_AIM, aimX, aimY)
-            aimX = (cx + deltaAimX).coerceIn(0f, screenWidth.toFloat())
-            aimY = (cy + deltaAimY).coerceIn(0f, screenHeight.toFloat())
-            injector.move(PTR_FPS_AIM, aimX, aimY)
         } else {
             injector.move(PTR_FPS_AIM, aimX, aimY)
         }
