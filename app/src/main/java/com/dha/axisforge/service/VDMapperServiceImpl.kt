@@ -106,7 +106,6 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
     private var lastMouseNs = 0L
     private var lastMouseXNs = 0L
     private var lastMouseYNs = 0L
-    private var lastMouseDirX = 0
 
     // Joystick state (guarded by joystickLock to prevent release/interpolation race conditions)
     private val joystickLock = Any()
@@ -808,7 +807,6 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
             lastMouseNs = 0L
             lastMouseXNs = 0L
             lastMouseYNs = 0L
-            lastMouseDirX = 0
             synchronized(joystickLock) {
                 joyInterpRunnable?.let { handler.removeCallbacks(it) }
                 joyInterpRunnable = null
@@ -842,7 +840,6 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
             lastMouseNs = 0L
             lastMouseXNs = 0L
             lastMouseYNs = 0L
-            lastMouseDirX = 0
             ensureAimDown()
         }
         touchWarningActive = false
@@ -1065,7 +1062,6 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
             aimAnchorX = cx
             aimAnchorY = cy
             lastMouseXNs = 0L
-            lastMouseDirX = 0
             aimDown = true
             injector.down(PTR_FPS_AIM, aimX, aimY)
         }
@@ -1133,15 +1129,7 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
                 } else 1f
                 aimX += dx * sensX * factorX * invX
             } else {
-                if (dx != 0) {
-                    val curDirX = if (dx > 0) 1 else -1
-                    if ((lastMouseDirX != 0 && curDirX != lastMouseDirX) ||
-                        (lastMouseXNs > 0L && nowNs - lastMouseXNs > 80_000_000L)
-                    ) {
-                        aimAnchorX = aimX
-                    }
-                }
-                val dpiScale = 326f / max(1, densityDpi)
+                val dpiScale = 326f / 420f
                 for (s in 0 until substeps) {
                     val factorX = if (resX > 0f && dx != 0) {
                         val dist = abs(aimX - aimAnchorX)
@@ -1153,7 +1141,6 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
             }
             if (dx != 0) {
                 lastMouseXNs = nowNs
-                lastMouseDirX = if (dx > 0) 1 else -1
             }
             aimY += stepY * substeps * sensY * factorY * invY
         }

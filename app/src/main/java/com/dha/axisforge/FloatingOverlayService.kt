@@ -2711,6 +2711,12 @@ class FloatingOverlayService : Service() {
         var adsMode = kp.getInt(KeyPositionManager.slotKey(targetPackage, "fps_ads_mode", activeSlot), 0).coerceIn(0, 2)
         var resXOn = !kp.getBoolean(KeyPositionManager.fpsResistanceOffKey(targetPackage, activeSlot), false)
         var resModeX = kp.getInt(KeyPositionManager.slotKey(targetPackage, "fps_resistance_mode_x", activeSlot), 0).coerceIn(0, 1)
+        val velSensXKey = KeyPositionManager.slotKey(targetPackage, "fps_sens_x_vel", activeSlot)
+        val velResXKey = KeyPositionManager.slotKey(targetPackage, "fps_resistance_x_vel", activeSlot)
+        var classicSensX = kp.getFloat(KeyPositionManager.fpsSensXKey(targetPackage, activeSlot), 1.0f)
+        var classicResX = kp.getFloat(KeyPositionManager.fpsResistanceKey(targetPackage, activeSlot), 0.5f)
+        var velSensX = if (kp.contains(velSensXKey)) kp.getFloat(velSensXKey, classicSensX) else classicSensX
+        var velResX = kp.getFloat(velResXKey, 50.0f)
         var resYOn = !kp.getBoolean(KeyPositionManager.fpsResistanceOffYKey(targetPackage, activeSlot), true)
         var fpsOnlyCrosshair = AppPreferences.getFpsOnlyCrosshair(this, targetPackage)
         var edgeMode = kp.getInt(KeyPositionManager.fpsEdgeResetModeKey(targetPackage, activeSlot), 0).coerceIn(0, 2)
@@ -2892,7 +2898,7 @@ class FloatingOverlayService : Service() {
         body.addView(makeSectionHeader(ctx, loc.getString(R.string.fps_sens_section)))
         val etX = makeStyledInput(
             ctx,
-            kp.getFloat(KeyPositionManager.fpsSensXKey(targetPackage, activeSlot), 1.0f).toString(),
+            (if (resModeX == 1) velSensX else classicSensX).toString(),
             "Sens X",
             decimalType
         ).apply { typeface = Typeface.MONOSPACE; fontFeatureSettings = "tnum" }
@@ -3061,23 +3067,36 @@ class FloatingOverlayService : Service() {
             textSize = 12f
             setPadding(0, 0, 0, dp(4))
         })
+        val etResX = makeStyledInput(
+            ctx,
+            (if (resModeX == 1) velResX else classicResX).toString(),
+            loc.getString(R.string.fix_x_sensivity),
+            decimalType
+        ).apply {
+            typeface = Typeface.MONOSPACE
+            fontFeatureSettings = "tnum"
+            visibility = if (resXOn) View.VISIBLE else View.GONE
+        }
         val resXModeBar = makeSegmentedBar(
             listOf(
                 loc.getString(R.string.fps_res_mode_classic),
                 loc.getString(R.string.fps_res_mode_velocity)
             ),
             resModeX
-        ) { resModeX = it }.apply {
-            visibility = if (resXOn) View.VISIBLE else View.GONE
-        }
-        val etResX = makeStyledInput(
-            ctx,
-            kp.getFloat(KeyPositionManager.fpsResistanceKey(targetPackage, activeSlot), 0.5f).toString(),
-            loc.getString(R.string.fix_x_sensivity),
-            decimalType
-        ).apply {
-            typeface = Typeface.MONOSPACE
-            fontFeatureSettings = "tnum"
+        ) { newMode ->
+            if (newMode != resModeX) {
+                if (resModeX == 1) {
+                    velSensX = etX.text.toString().toFloatOrNull() ?: velSensX
+                    velResX = etResX.text.toString().toFloatOrNull() ?: velResX
+                } else {
+                    classicSensX = etX.text.toString().toFloatOrNull() ?: classicSensX
+                    classicResX = etResX.text.toString().toFloatOrNull() ?: classicResX
+                }
+                resModeX = newMode
+                etX.setText((if (resModeX == 1) velSensX else classicSensX).toString())
+                etResX.setText((if (resModeX == 1) velResX else classicResX).toString())
+            }
+        }.apply {
             visibility = if (resXOn) View.VISIBLE else View.GONE
         }
         val swResX = makeDarkroomToggleRow(ctx, loc.getString(R.string.fix_x_sensivity), resXOn) { checked ->
@@ -3175,11 +3194,19 @@ class FloatingOverlayService : Service() {
             layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4); marginEnd = dp(4) }
         })
         footer.addView(makePillButton(ctx, loc.getString(R.string.save), ACCENT_PRIMARY, heightDp = 40, radiusDp = 0) {
+            if (resModeX == 1) {
+                velSensX = etX.text.toString().toFloatOrNull() ?: velSensX
+                velResX = etResX.text.toString().toFloatOrNull() ?: velResX
+            } else {
+                classicSensX = etX.text.toString().toFloatOrNull() ?: classicSensX
+                classicResX = etResX.text.toString().toFloatOrNull() ?: classicResX
+            }
             pos.size = 0
             pos.sizeRatio = chosenSize.toFloat() / screenWidth.coerceAtLeast(1)
             kp.edit()
                 .putString(KeyPositionManager.fpsTriggerKey(targetPackage, activeSlot), triggerKey)
-                .putFloat(KeyPositionManager.fpsSensXKey(targetPackage, activeSlot), etX.text.toString().toFloatOrNull() ?: 1.0f)
+                .putFloat(KeyPositionManager.fpsSensXKey(targetPackage, activeSlot), classicSensX)
+                .putFloat(velSensXKey, velSensX)
                 .putFloat(KeyPositionManager.fpsSensYKey(targetPackage, activeSlot), etY.text.toString().toFloatOrNull() ?: 1.0f)
                 .putBoolean(KeyPositionManager.slotKey(targetPackage, "fps_invert_x", activeSlot), invX)
                 .putBoolean(KeyPositionManager.slotKey(targetPackage, "fps_invert_y", activeSlot), invY)
@@ -3190,7 +3217,8 @@ class FloatingOverlayService : Service() {
                 .putFloat(KeyPositionManager.slotKey(targetPackage, "fps_ads_sens_y", activeSlot), etAdsY.text.toString().toFloatOrNull() ?: 0.6f)
                 .putBoolean(KeyPositionManager.fpsResistanceOffKey(targetPackage, activeSlot), !resXOn)
                 .putInt(KeyPositionManager.slotKey(targetPackage, "fps_resistance_mode_x", activeSlot), resModeX)
-                .putFloat(KeyPositionManager.fpsResistanceKey(targetPackage, activeSlot), etResX.text.toString().toFloatOrNull() ?: 0.5f)
+                .putFloat(KeyPositionManager.fpsResistanceKey(targetPackage, activeSlot), classicResX)
+                .putFloat(velResXKey, velResX)
                 .putBoolean(KeyPositionManager.fpsResistanceOffYKey(targetPackage, activeSlot), !resYOn)
                 .putFloat(KeyPositionManager.fpsResistanceYKey(targetPackage, activeSlot), etResY.text.toString().toFloatOrNull() ?: 50.0f)
                 .putInt(KeyPositionManager.fpsEdgeResetModeKey(targetPackage, activeSlot), edgeMode)
