@@ -11,13 +11,13 @@ android {
 
     defaultConfig {
         applicationId = "com.dha.axisforge"
-        minSdk = 32
+        minSdk = 26
         targetSdk = 36
         versionCode = 4
         versionName = "1.2.0"
 
         ndk {
-            abiFilters += "arm64-v8a"
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
 
         externalNativeBuild {

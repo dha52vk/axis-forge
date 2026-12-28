@@ -147,7 +147,7 @@ flowchart LR
 
 | Class / File | Responsibility |
 | --- | --- |
-| `vdmaper_input.cpp` (`libaxisforge_input.so`) | C++17 native library built via CMake/NDK (`arm64-v8a`, 16 KB page-aligned). `JNI_OnLoad` registers native methods for `NativeInputGrabber` (`startGrab`, `stopGrab`, `nativeSetTypingMode`, `nativeSetPollingRate`) and `NativeGate`. Manages `/dev/input/event*` discovery, `EVIOCGRAB`, `epoll` reads, mouse delta batching, and typing-mode keyboard release/re-grab. |
+| `vdmaper_input.cpp` (`libaxisforge_input.so`) | C++17 native library built via CMake/NDK (`arm64-v8a` 16 KB page-aligned + `armeabi-v7a` 32-bit). `JNI_OnLoad` registers native methods for `NativeInputGrabber` (`startGrab`, `stopGrab`, `nativeSetTypingMode`, `nativeSetPollingRate`) and `NativeGate`. Manages `/dev/input/event*` discovery, `EVIOCGRAB`, `epoll` reads, mouse delta batching, and typing-mode keyboard release/re-grab. |
 | `NativeInputGrabber` | JNI bridge loading `libaxisforge_input.so`, exposing `start()`, `stop()`, `setTypingMode()`, `setPollingRate()`, and forwarding `onNativeInputEvent` to `VDMapperServiceImpl`. |
 | `NativeGate` | Declares native gate methods registered in `JNI_OnLoad`. |
 
