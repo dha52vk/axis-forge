@@ -13,6 +13,22 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <package android:name="com.coloros.gamespace" />
+        <package android:name="com.oplus.games" />
+        <package android:name="com.oneplus.gamespace" />
+        <package android:name="com.heytap.games" />
+        <package android:name="com.vivo.gamecube" />
+        <package android:name="com.iqoo.gamecube" />
+        <package android:name="com.samsung.android.game.gametools" />
+        <package android:name="com.samsung.android.game.gamehome" />
+        <package android:name="com.miui.securitycenter" />
+        <package android:name="com.asus.gamewidget" />
+        <package android:name="com.asus.rog.armourycrate" />
+        <package android:name="cn.nubia.gamelauncher" />
+        <package android:name="com.blackshark.gamespace" />
+        <package android:name="com.lenovo.legion.gamespace" />
+        <package android:name="com.huawei.gameassistant" />
+        <package android:name="com.hihonor.gameassistant" />
     </queries>
 
     <application

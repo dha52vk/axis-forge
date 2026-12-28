@@ -82,6 +82,24 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
     companion object {
         private const val REQUEST_NOTIFICATIONS = 2001
         private const val SHIZUKU_PLAY_URL = "https://play.google.com/store/apps/details?id=moe.shizuku.privileged.api"
+        private var gameSpaceNoticeShownThisSession = false
+        private val GAME_SPACE_PACKAGES = listOf(
+            "com.coloros.gamespace" to "Game Space",
+            "com.oplus.games" to "Games",
+            "com.oneplus.gamespace" to "Game Space",
+            "com.heytap.games" to "Games",
+            "com.vivo.gamecube" to "Ultra Game Mode",
+            "com.iqoo.gamecube" to "Ultra Game Mode",
+            "com.samsung.android.game.gametools" to "Game Booster",
+            "com.samsung.android.game.gamehome" to "Gaming Hub",
+            "com.asus.gamewidget" to "Game Genie",
+            "com.asus.rog.armourycrate" to "Armoury Crate",
+            "cn.nubia.gamelauncher" to "Game Space",
+            "com.blackshark.gamespace" to "Shark Space",
+            "com.lenovo.legion.gamespace" to "Legion Realm",
+            "com.huawei.gameassistant" to "AppAssistant",
+            "com.hihonor.gameassistant" to "Game Manager"
+        )
     }
 
     private lateinit var inputManager: InputManager
@@ -301,6 +319,133 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
             }
         }
         applyImmersiveStatusBar()
+        maybeShowGameSpaceNotice()
+    }
+
+    private fun detectInstalledGameSpace(): String? {
+        for ((pkg, fallbackName) in GAME_SPACE_PACKAGES) {
+            val appInfo = runCatching { packageManager.getApplicationInfo(pkg, 0) }.getOrNull()
+            if (appInfo != null) {
+                val label = runCatching { packageManager.getApplicationLabel(appInfo).toString() }
+                    .getOrNull()?.takeIf { it.isNotBlank() }
+                return label ?: fallbackName
+            }
+        }
+        val brand = "${Build.MANUFACTURER} ${Build.BRAND}".lowercase()
+        if (brand.contains("xiaomi") || brand.contains("redmi") || brand.contains("poco")) {
+            val hasMiuiSec = runCatching { packageManager.getApplicationInfo("com.miui.securitycenter", 0) }.isSuccess
+            if (hasMiuiSec) return "Game Turbo"
+        }
+        return null
+    }
+
+    private fun maybeShowGameSpaceNotice() {
+        if (gameSpaceNoticeShownThisSession || AppPreferences.isGameSpaceNoticeDismissed(this)) return
+        val gameSpaceName = detectInstalledGameSpace() ?: return
+        gameSpaceNoticeShownThisSession = true
+        window.decorView.post {
+            if (!isFinishing && !isDestroyed) {
+                showGameSpaceNoticeDialog(gameSpaceName)
+            }
+        }
+    }
+
+    private fun showGameSpaceNoticeDialog(gameSpaceName: String) {
+        val mediumType = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_af_card)
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+        }
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundResource(R.drawable.bg_af_arcade_header)
+            setPadding(0, 0, 0, dp(8))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(44)
+            ).apply { bottomMargin = dp(12) }
+        }
+        val titleTv = TextView(this).apply {
+            text = getString(R.string.gamespace_notice_title)
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.af_text))
+            textSize = 16f
+            typeface = mediumType
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val closeBtn = ImageView(this).apply {
+            setImageResource(R.drawable.ic_af_close)
+            setColorFilter(ContextCompat.getColor(this@MainActivity, R.color.af_text_secondary))
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            contentDescription = getString(R.string.close)
+            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
+        }
+        header.addView(titleTv)
+        header.addView(closeBtn)
+
+        val messageTv = TextView(this).apply {
+            text = getString(R.string.gamespace_notice_message, gameSpaceName)
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.af_text_secondary))
+            textSize = 14f
+            setLineSpacing(dp(4).toFloat(), 1f)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(16) }
+        }
+
+        val actionsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        val dontShowBtn = AppCompatButton(this).apply {
+            text = getString(R.string.gamespace_notice_dont_show)
+            isAllCaps = false
+            textSize = 13f
+            typeface = mediumType
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.af_text))
+            setBackgroundResource(R.drawable.bg_af_btn)
+            stateListAnimator = null
+            setPadding(dp(12), 0, dp(12), 0)
+            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply {
+                marginEnd = dp(8)
+            }
+        }
+        val okBtn = AppCompatButton(this).apply {
+            text = getString(R.string.gamespace_notice_ok)
+            isAllCaps = false
+            textSize = 13f
+            typeface = mediumType
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.vdm_on_accent))
+            setBackgroundResource(R.drawable.bg_af_btn_primary)
+            stateListAnimator = null
+            setPadding(dp(12), 0, dp(12), 0)
+            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f)
+        }
+        actionsRow.addView(dontShowBtn)
+        actionsRow.addView(okBtn)
+
+        root.addView(header)
+        root.addView(messageTv)
+        root.addView(actionsRow)
+
+        val dlg = AlertDialog.Builder(this)
+            .setView(root)
+            .setCancelable(true)
+            .create()
+        dlg.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        closeBtn.setOnClickListener { dlg.dismiss() }
+        okBtn.setOnClickListener { dlg.dismiss() }
+        dontShowBtn.setOnClickListener {
+            AppPreferences.setGameSpaceNoticeDismissed(this, true)
+            dlg.dismiss()
+        }
+        dlg.show()
     }
 
     override fun onResume() {

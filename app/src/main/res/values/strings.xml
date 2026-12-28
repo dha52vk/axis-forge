@@ -85,6 +85,10 @@
     <string name="fps_trigger_section">Trigger &amp; size</string>
     <string name="game_color_settings">Game colors</string>
     <string name="game_remove_confirm">Remove \"%1$s\"?</string>
+    <string name="gamespace_notice_dont_show">Don\'t show again</string>
+    <string name="gamespace_notice_message">%1$s is detected on this device. Add AxisForge to %1$s so the in-game overlay can display properly.</string>
+    <string name="gamespace_notice_ok">Got it</string>
+    <string name="gamespace_notice_title">Game Space detected</string>
     <string name="guides">Guides</string>
     <string name="hard_distance_steps">Hard distance steps</string>
     <string name="height_hint">Height</string>

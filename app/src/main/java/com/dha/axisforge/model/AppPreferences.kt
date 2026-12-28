@@ -79,6 +79,13 @@ object AppPreferences {
     fun uiPrefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREF_UI_SETTINGS, Context.MODE_PRIVATE)
 
+    fun isGameSpaceNoticeDismissed(context: Context): Boolean =
+        uiPrefs(context).getBoolean("gamespace_notice_dismissed", false)
+
+    fun setGameSpaceNoticeDismissed(context: Context, dismissed: Boolean) {
+        uiPrefs(context).edit().putBoolean("gamespace_notice_dismissed", dismissed).apply()
+    }
+
     fun enginePrefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREF_VDMAPER_SETTINGS, Context.MODE_PRIVATE)
 

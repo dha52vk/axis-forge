@@ -80,6 +80,10 @@
     <string name="fps_trigger_section">Kích hoạt &amp; kích thước</string>
     <string name="game_color_settings">Chỉnh màu</string>
     <string name="game_remove_confirm">Xóa \"%1$s\"?</string>
+    <string name="gamespace_notice_dont_show">Không hiện lại</string>
+    <string name="gamespace_notice_message">Thiết bị đang có %1$s. Hãy thêm AxisForge vào %1$s để lớp phủ (overlay) hiển thị ổn định khi vào game.</string>
+    <string name="gamespace_notice_ok">Đã hiểu</string>
+    <string name="gamespace_notice_title">Phát hiện Game Space</string>
     <string name="guides">Hướng dẫn</string>
     <string name="hard_distance_steps">Bậc khoảng cách cứng</string>
     <string name="height_hint">Chiều cao</string>
