@@ -211,6 +211,7 @@ object AppPreferences {
             "fps_resistance_off", "fps_resistance_y", "fps_resistance_off_y",
             "fps_edge_reset_mode", "fps_cursor_restore_mode", "mouse_polling_rate", "joy_delay",
             "fps_ads_enabled", "fps_ads_key", "fps_ads_mode", "fps_ads_sens_x", "fps_ads_sens_y",
+            "fps_resistance_mode_x",
             "joy_key_up", "joy_key_down", "joy_key_left", "joy_key_right",
             "joy_opposite_cancellation", "hide_overlay_key", "hide_overlay_posx",
             "hide_overlay_posy", "mapper_toggle_key"
@@ -247,6 +248,7 @@ object AppPreferences {
             "fps_resistance_off", "fps_resistance_y", "fps_resistance_off_y",
             "fps_edge_reset_mode", "fps_cursor_restore_mode", "mouse_polling_rate", "joy_delay",
             "fps_ads_enabled", "fps_ads_key", "fps_ads_mode", "fps_ads_sens_x", "fps_ads_sens_y",
+            "fps_resistance_mode_x",
             "joy_key_up", "joy_key_down", "joy_key_left", "joy_key_right",
             "joy_opposite_cancellation", "hide_overlay_key", "hide_overlay_posx",
             "hide_overlay_posy", "mapper_toggle_key", "slot_name", "slot_switch_key"
@@ -293,7 +295,7 @@ object AppPreferences {
     )
     private val JSON_INT_KEYS = setOf(
         "fps_edge_reset_mode", "fps_cursor_restore_mode", "mouse_polling_rate", "joy_delay",
-        "fps_ads_mode"
+        "fps_ads_mode", "fps_resistance_mode_x"
     )
     private val SETTINGS_BOOL_KEYS = setOf(
         "shift_wasd_mode", "show_fps", "show_mapping_name", "show_battery_temp", "show_ram", "show_cpu",
@@ -1129,7 +1131,9 @@ object AppPreferences {
             adsTriggerKey = kp.getString(KeyPositionManager.slotKey(pkg, "fps_ads_key", slot), "BTN_RIGHT") ?: "BTN_RIGHT",
             adsMode = kp.getInt(KeyPositionManager.slotKey(pkg, "fps_ads_mode", slot), 0).coerceIn(0, 2),
             adsSensitivityX = kp.getFloat(KeyPositionManager.slotKey(pkg, "fps_ads_sens_x", slot), 0.6f),
-            adsSensitivityY = kp.getFloat(KeyPositionManager.slotKey(pkg, "fps_ads_sens_y", slot), 0.6f)
+            adsSensitivityY = kp.getFloat(KeyPositionManager.slotKey(pkg, "fps_ads_sens_y", slot), 0.6f),
+            resistanceModeX = kp.getInt(KeyPositionManager.slotKey(pkg, "fps_resistance_mode_x", slot), 0).coerceIn(0, 1),
+            displayDensityDpi = context.resources.displayMetrics.densityDpi
         )
 
         val joyCfg = JoystickConfig(

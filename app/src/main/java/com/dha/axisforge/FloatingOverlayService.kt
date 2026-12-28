@@ -2710,6 +2710,7 @@ class FloatingOverlayService : Service() {
         var adsKey = kp.getString(KeyPositionManager.slotKey(targetPackage, "fps_ads_key", activeSlot), "BTN_RIGHT") ?: "BTN_RIGHT"
         var adsMode = kp.getInt(KeyPositionManager.slotKey(targetPackage, "fps_ads_mode", activeSlot), 0).coerceIn(0, 2)
         var resXOn = !kp.getBoolean(KeyPositionManager.fpsResistanceOffKey(targetPackage, activeSlot), false)
+        var resModeX = kp.getInt(KeyPositionManager.slotKey(targetPackage, "fps_resistance_mode_x", activeSlot), 0).coerceIn(0, 1)
         var resYOn = !kp.getBoolean(KeyPositionManager.fpsResistanceOffYKey(targetPackage, activeSlot), true)
         var fpsOnlyCrosshair = AppPreferences.getFpsOnlyCrosshair(this, targetPackage)
         var edgeMode = kp.getInt(KeyPositionManager.fpsEdgeResetModeKey(targetPackage, activeSlot), 0).coerceIn(0, 2)
@@ -3060,6 +3061,15 @@ class FloatingOverlayService : Service() {
             textSize = 12f
             setPadding(0, 0, 0, dp(4))
         })
+        val resXModeBar = makeSegmentedBar(
+            listOf(
+                loc.getString(R.string.fps_res_mode_classic),
+                loc.getString(R.string.fps_res_mode_velocity)
+            ),
+            resModeX
+        ) { resModeX = it }.apply {
+            visibility = if (resXOn) View.VISIBLE else View.GONE
+        }
         val etResX = makeStyledInput(
             ctx,
             kp.getFloat(KeyPositionManager.fpsResistanceKey(targetPackage, activeSlot), 0.5f).toString(),
@@ -3072,6 +3082,7 @@ class FloatingOverlayService : Service() {
         }
         val swResX = makeDarkroomToggleRow(ctx, loc.getString(R.string.fix_x_sensivity), resXOn) { checked ->
             resXOn = checked
+            resXModeBar.visibility = if (checked) View.VISIBLE else View.GONE
             etResX.visibility = if (checked) View.VISIBLE else View.GONE
         }
         val etResY = makeStyledInput(
@@ -3089,6 +3100,7 @@ class FloatingOverlayService : Service() {
             etResY.visibility = if (checked) View.VISIBLE else View.GONE
         }
         body.addView(swResX.view)
+        body.addView(resXModeBar)
         body.addView(etResX)
         body.addView(swResY.view)
         body.addView(etResY)
@@ -3177,6 +3189,7 @@ class FloatingOverlayService : Service() {
                 .putFloat(KeyPositionManager.slotKey(targetPackage, "fps_ads_sens_x", activeSlot), etAdsX.text.toString().toFloatOrNull() ?: 0.6f)
                 .putFloat(KeyPositionManager.slotKey(targetPackage, "fps_ads_sens_y", activeSlot), etAdsY.text.toString().toFloatOrNull() ?: 0.6f)
                 .putBoolean(KeyPositionManager.fpsResistanceOffKey(targetPackage, activeSlot), !resXOn)
+                .putInt(KeyPositionManager.slotKey(targetPackage, "fps_resistance_mode_x", activeSlot), resModeX)
                 .putFloat(KeyPositionManager.fpsResistanceKey(targetPackage, activeSlot), etResX.text.toString().toFloatOrNull() ?: 0.5f)
                 .putBoolean(KeyPositionManager.fpsResistanceOffYKey(targetPackage, activeSlot), !resYOn)
                 .putFloat(KeyPositionManager.fpsResistanceYKey(targetPackage, activeSlot), etResY.text.toString().toFloatOrNull() ?: 50.0f)

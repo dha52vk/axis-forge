@@ -78,6 +78,8 @@
     <string name="fps_cursor_restore_last">Last hidden position</string>
     <string name="fps_cursor_restore_title">Cursor reappear position</string>
     <string name="fps_only_crosshair">Hide crosshair outside FPS Look</string>
+    <string name="fps_res_mode_classic">Classic (Distance)</string>
+    <string name="fps_res_mode_velocity">1:1 Flick (Velocity)</string>
     <string name="fps_resistance_section">Resistance</string>
     <string name="fps_sens_section">Sensitivity</string>
     <string name="fps_trigger_section">Trigger &amp; size</string>

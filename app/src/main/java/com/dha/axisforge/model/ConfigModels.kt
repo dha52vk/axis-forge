@@ -102,7 +102,9 @@ data class FpsCameraConfig(
     val adsTriggerKey: String = "BTN_RIGHT",
     val adsMode: Int = 0, // 0=Hold, 1=Toggle, 2=Hybrid
     val adsSensitivityX: Float = 0.6f,
-    val adsSensitivityY: Float = 0.6f
+    val adsSensitivityY: Float = 0.6f,
+    val resistanceModeX: Int = 0, // 0=Classic (Distance), 1=1:1 De-accel (Velocity)
+    val displayDensityDpi: Int = 0
 ) : Parcelable {
 
     fun toJson(): JSONObject = JSONObject().apply {
@@ -129,6 +131,8 @@ data class FpsCameraConfig(
         put("adsMode", adsMode)
         put("adsSensitivityX", adsSensitivityX.toDouble())
         put("adsSensitivityY", adsSensitivityY.toDouble())
+        put("resistanceModeX", resistanceModeX)
+        put("displayDensityDpi", displayDensityDpi)
     }
 
     override fun describeContents(): Int = 0
@@ -154,6 +158,8 @@ data class FpsCameraConfig(
         dest.writeInt(adsMode)
         dest.writeFloat(adsSensitivityX)
         dest.writeFloat(adsSensitivityY)
+        dest.writeInt(resistanceModeX)
+        dest.writeInt(displayDensityDpi)
     }
 
     companion object {
@@ -187,7 +193,9 @@ data class FpsCameraConfig(
                 adsTriggerKey = json.optString("adsTriggerKey", "BTN_RIGHT"),
                 adsMode = json.optInt("adsMode", 0).coerceIn(0, 2),
                 adsSensitivityX = json.optDouble("adsSensitivityX", 0.6).toFloat(),
-                adsSensitivityY = json.optDouble("adsSensitivityY", 0.6).toFloat()
+                adsSensitivityY = json.optDouble("adsSensitivityY", 0.6).toFloat(),
+                resistanceModeX = json.optInt("resistanceModeX", 0).coerceIn(0, 1),
+                displayDensityDpi = json.optInt("displayDensityDpi", 0)
             )
         }
 
@@ -213,7 +221,9 @@ data class FpsCameraConfig(
                 adsTriggerKey = source.readString() ?: "BTN_RIGHT",
                 adsMode = source.readInt().coerceIn(0, 2),
                 adsSensitivityX = source.readFloat(),
-                adsSensitivityY = source.readFloat()
+                adsSensitivityY = source.readFloat(),
+                resistanceModeX = source.readInt().coerceIn(0, 1),
+                displayDensityDpi = source.readInt()
             )
 
             override fun newArray(size: Int): Array<FpsCameraConfig?> = arrayOfNulls(size)
