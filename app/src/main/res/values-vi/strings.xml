@@ -131,14 +131,39 @@
     <string name="license_label">Bản quyền</string>
     <string name="license_unknown">Chưa rõ</string>
     <string name="license_valid">Đã kích hoạt</string>
+    <string name="macro_add_command">+ Thêm lệnh</string>
+    <string name="macro_add_title">Thêm lệnh</string>
+    <string name="macro_cmd_endloop">Kết thúc lặp</string>
+    <string name="macro_cmd_keydown">Giữ phím</string>
+    <string name="macro_cmd_keyup">Nhả phím</string>
+    <string name="macro_cmd_loop">Vòng lặp</string>
+    <string name="macro_cmd_mouse">Chuột</string>
+    <string name="macro_cmd_onrelease">Khi nhả phím</string>
+    <string name="macro_cmd_raw">Dòng thô</string>
+    <string name="macro_cmd_sleep">Chờ</string>
+    <string name="macro_cmd_swipe">Vuốt</string>
+    <string name="macro_cmd_swmap">Đổi mapping</string>
+    <string name="macro_cmd_tap">Chạm</string>
+    <string name="macro_delete_step">Xóa lệnh</string>
     <string name="macro_editor">Sửa macro</string>
+    <string name="macro_empty_visual">Chưa có lệnh nào. Bấm + Thêm lệnh để tạo macro.</string>
+    <string name="macro_field_count">Số lần (0=giữ)</string>
+    <string name="macro_field_delay">Trễ</string>
+    <string name="macro_field_from">Từ</string>
+    <string name="macro_field_slot">Slot</string>
+    <string name="macro_field_to">Đến</string>
     <string name="macro_key_capture_title">Phím kích hoạt Macro</string>
     <string name="macro_key_label">Phím: %1$s</string>
+    <string name="macro_move_down">Chuyển xuống</string>
+    <string name="macro_move_up">Chuyển lên</string>
     <string name="macro_pick_position">Lấy vị trí</string>
+    <string name="macro_pick_short">Lấy</string>
     <string name="macro_pick_prompt">Chạm vị trí trên màn hình… (%1$s)</string>
     <string name="macro_quick_insert">Chèn nhanh</string>
     <string name="macro_script_label">Kịch bản</string>
     <string name="macro_syntax_help">Cú pháp ?</string>
+    <string name="macro_tab_code">Dòng lệnh</string>
+    <string name="macro_tab_visual">Giao diện</string>
     <string name="macro_hint">"Nhập nội dung macro…
 cú pháp:
 tap x y … [ms] — chạm/giữ điểm

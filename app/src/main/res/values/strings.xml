@@ -144,14 +144,39 @@
     <string name="license_label">License</string>
     <string name="license_unknown">Unknown</string>
     <string name="license_valid">Licensed</string>
+    <string name="macro_add_command">+ Add command</string>
+    <string name="macro_add_title">Add command</string>
+    <string name="macro_cmd_endloop">End loop</string>
+    <string name="macro_cmd_keydown">Key down</string>
+    <string name="macro_cmd_keyup">Key up</string>
+    <string name="macro_cmd_loop">Loop</string>
+    <string name="macro_cmd_mouse">Mouse</string>
+    <string name="macro_cmd_onrelease">On release</string>
+    <string name="macro_cmd_raw">Raw line</string>
+    <string name="macro_cmd_sleep">Sleep</string>
+    <string name="macro_cmd_swipe">Swipe</string>
+    <string name="macro_cmd_swmap">Switch map</string>
+    <string name="macro_cmd_tap">Tap</string>
+    <string name="macro_delete_step">Delete step</string>
     <string name="macro_editor">Macro editor</string>
+    <string name="macro_empty_visual">No commands yet. Tap + Add command to build your macro.</string>
+    <string name="macro_field_count">Count (0=hold)</string>
+    <string name="macro_field_delay">Delay</string>
+    <string name="macro_field_from">From</string>
+    <string name="macro_field_slot">Slot</string>
+    <string name="macro_field_to">To</string>
     <string name="macro_key_capture_title">Macro key</string>
     <string name="macro_key_label">Key: %1$s</string>
+    <string name="macro_move_down">Move down</string>
+    <string name="macro_move_up">Move up</string>
     <string name="macro_pick_position">Pick position</string>
+    <string name="macro_pick_short">Pick</string>
     <string name="macro_pick_prompt">Tap screen to pick position… (%1$s)</string>
     <string name="macro_quick_insert">Quick insert</string>
     <string name="macro_script_label">Script</string>
     <string name="macro_syntax_help">Syntax ?</string>
+    <string name="macro_tab_code">Code</string>
+    <string name="macro_tab_visual">Visual</string>
     <string name="macro_hint">"One command per line:
 tap x y … [ms] — tap/hold points
 swipe x1 y1 x2 y2 … [ms] — swipe through points

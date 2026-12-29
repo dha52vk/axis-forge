@@ -62,7 +62,9 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import com.dha.axisforge.engine.EvdevKeyMapper
+import com.dha.axisforge.engine.MacroBlock
 import com.dha.axisforge.engine.MacroEngine
+import com.dha.axisforge.engine.MacroScriptCodec
 import com.dha.axisforge.graphics.AngleTextureManager
 import com.dha.axisforge.graphics.DisplayColorManager
 import com.dha.axisforge.graphics.LaunchOptionsManager
@@ -3517,16 +3519,21 @@ class FloatingOverlayService : Service() {
         idx: Int,
         draftScript: String? = null,
         draftCursorPos: Int? = null,
-        draftKey: String? = null
+        draftKey: String? = null,
+        draftTab: Int = 0
     ) {
         val ctx = dialogContext()
         val loc = localizedContext()
+        val mediumType = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         var chosenKey = draftKey ?: entry.key
+        var activeTab = draftTab.coerceIn(0, 1) // 0=Visual, 1=Code
+        val initialScript = draftScript ?: entry.text
+        val blocks = MacroScriptCodec.parse(initialScript)
 
         val root = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            background = makeCardBg(BG_SURFACE, 12, STROKE_SUBTLE, 1)
-            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = makeCardBg(BG_SURFACE, 0, STROKE_SUBTLE, 1)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
         }
 
         val dlg = AlertDialog.Builder(ctx)
@@ -3534,90 +3541,24 @@ class FloatingOverlayService : Service() {
             .create()
         dlg.window?.setBackgroundDrawableResource(android.R.color.transparent)
 
-        // Borderless typographic header with bottom hairline
-        val header = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, dp(8))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(44)
-            )
-        }
-        header.addView(TextView(ctx).apply {
-            text = loc.getString(R.string.macro_editor)
-            setTextColor(TEXT_PRIMARY)
-            textSize = 16f
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            isSingleLine = true
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        header.addView(TextView(ctx).apply {
-            text = loc.getString(
-                R.string.macro_pos_format,
-                (AppPreferences.coordToRatioX(entry.x) * screenWidth).toInt(),
-                (AppPreferences.coordToRatioY(entry.y) * screenHeight).toInt()
-            )
-            setTextColor(TEXT_MUTED)
-            fontFeatureSettings = "tnum"
-            textSize = 11f
-            setPadding(dp(6), 0, dp(6), 0)
-        })
-        header.addView(ImageView(ctx).apply {
-            setImageResource(R.drawable.ic_af_close)
-            setColorFilter(TEXT_MUTED)
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-            contentDescription = loc.getString(R.string.close)
-            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
-            setOnClickListener { dlg.dismiss() }
-        })
-        root.addView(header)
-        root.addView(
-            View(ctx).apply {
-                setBackgroundColor(STROKE_SUBTLE)
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    dp(1)
-                ).apply { bottomMargin = dp(12) }
-            }
-        )
-
-        val scroll = ScrollView(ctx).apply {
-            isVerticalScrollBarEnabled = false
-        }
-        val body = LinearLayout(ctx).apply {
+        val visualPane = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
+            visibility = if (activeTab == 0) View.VISIBLE else View.GONE
+        }
+        val codePane = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = if (activeTab == 1) View.VISIBLE else View.GONE
         }
 
-        // Primary toolbar row: Bind Key + Pick Screen Position
-        val toolbar = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(10) }
-        }
-        val btnKey = makePillButton(
-            ctx,
-            loc.getString(R.string.macro_key_label, EvdevKeyMapper.toShortLabel(chosenKey)),
-            BG_ELEVATED,
-            heightDp = 44
-        ) {}
-        btnKey.layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(6) }
-        btnKey.setOnClickListener {
-            showKeyCaptureDialog(loc.getString(R.string.macro_key_capture_title)) { k ->
-                chosenKey = k
-                btnKey.text = loc.getString(R.string.macro_key_label, EvdevKeyMapper.toShortLabel(k))
-            }
-        }
         val etScript = makeStyledInput(
             ctx,
-            draftScript ?: entry.text,
+            initialScript,
             "${loc.getString(R.string.macro_script_label)}…",
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         ).apply {
             typeface = Typeface.MONOSPACE
-            textSize = 12.5f
+            fontFeatureSettings = "tnum"
+            textSize = 12f
             minLines = 6
             maxLines = 10
             gravity = Gravity.TOP or Gravity.START
@@ -3625,48 +3566,725 @@ class FloatingOverlayService : Service() {
         val initialCursor = (draftCursorPos ?: etScript.text.length).coerceIn(0, etScript.text.length)
         etScript.setSelection(initialCursor)
 
-        val btnPickPos = makePillButton(
-            ctx,
-            loc.getString(R.string.macro_pick_position),
-            ACCENT_PRIMARY,
-            heightDp = 44
-        ) {
-            val curText = etScript.text.toString()
-            val selStart = etScript.selectionStart.coerceIn(0, curText.length)
-            val selEnd = etScript.selectionEnd.coerceIn(selStart, curText.length)
+        lateinit var rebuildVisualBlocks: () -> Unit
+
+        // Header row: Title + inline 2-tab segmented bar (Visual | Code) + Close icon
+        val tabBtns = mutableListOf<TextView>()
+        val tabBar = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = makeCardBg(BG_ELEVATED, 0, STROKE_SUBTLE, 1)
+            layoutParams = LinearLayout.LayoutParams(0, dp(32), 1f)
+        }
+        fun refreshTabStyles() {
+            tabBtns.forEachIndexed { i, tv ->
+                val selected = i == activeTab
+                tv.setTextColor(if (selected) ACCENT_PRIMARY else TEXT_MUTED)
+                tv.background = if (selected) makeCardBg(0x26D9923B.toInt(), 0, ACCENT_FORGE, 1) else null
+            }
+        }
+        fun switchToTab(targetTab: Int) {
+            if (targetTab == activeTab) return
+            if (targetTab == 1) {
+                // Visual -> Code
+                val serialized = MacroScriptCodec.serialize(blocks)
+                etScript.setText(serialized)
+                etScript.setSelection(serialized.length)
+            } else {
+                // Code -> Visual
+                blocks.clear()
+                blocks.addAll(MacroScriptCodec.parse(etScript.text.toString()))
+                rebuildVisualBlocks()
+            }
+            activeTab = targetTab
+            visualPane.visibility = if (activeTab == 0) View.VISIBLE else View.GONE
+            codePane.visibility = if (activeTab == 1) View.VISIBLE else View.GONE
+            refreshTabStyles()
+        }
+        listOf(loc.getString(R.string.macro_tab_visual), loc.getString(R.string.macro_tab_code)).forEachIndexed { i, label ->
+            if (i > 0) {
+                tabBar.addView(View(ctx).apply {
+                    setBackgroundColor(STROKE_SUBTLE)
+                    layoutParams = LinearLayout.LayoutParams(dp(1), LinearLayout.LayoutParams.MATCH_PARENT)
+                })
+            }
+            val tv = TextView(ctx).apply {
+                text = label
+                textSize = 12f
+                typeface = mediumType
+                gravity = Gravity.CENTER
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(dp(8), 0, dp(8), 0)
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
+                setOnClickListener { switchToTab(i) }
+            }
+            tabBtns.add(tv)
+            tabBar.addView(tv)
+        }
+        refreshTabStyles()
+
+        val header = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(8))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44))
+        }
+        header.addView(TextView(ctx).apply {
+            text = loc.getString(R.string.macro_editor)
+            setTextColor(TEXT_PRIMARY)
+            textSize = 16f
+            typeface = mediumType
+            maxLines = 1
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { marginEnd = dp(12) }
+        })
+        header.addView(tabBar)
+        header.addView(ImageView(ctx).apply {
+            setImageResource(R.drawable.ic_af_close)
+            setColorFilter(TEXT_MUTED)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            contentDescription = loc.getString(R.string.close)
+            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginStart = dp(8) }
+            setOnClickListener { dlg.dismiss() }
+        })
+        root.addView(header)
+        root.addView(View(ctx).apply {
+            setBackgroundColor(STROKE_SUBTLE)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1))
+                .apply { bottomMargin = dp(8) }
+        })
+
+        // Shared top row: Bind trigger key
+        val keyRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(36))
+                .apply { bottomMargin = dp(8) }
+        }
+        val btnKey = TextView(ctx).apply {
+            text = loc.getString(R.string.macro_key_label, EvdevKeyMapper.toShortLabel(chosenKey))
+            setTextColor(ACCENT_PRIMARY)
+            textSize = 12f
+            typeface = Typeface.MONOSPACE
+            fontFeatureSettings = "tnum"
+            gravity = Gravity.CENTER
+            background = makeCardBg(BG_ELEVATED, 0, STROKE_SUBTLE, 1)
+            setPadding(dp(12), 0, dp(12), 0)
+            isClickable = true
+            isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f)
+            setOnClickListener {
+                showKeyCaptureDialog(loc.getString(R.string.macro_key_capture_title)) { k ->
+                    chosenKey = k
+                    text = loc.getString(R.string.macro_key_label, EvdevKeyMapper.toShortLabel(k))
+                }
+            }
+        }
+        keyRow.addView(btnKey)
+        root.addView(keyRow)
+
+        // === TAB 0: VISUAL BLOCK EDITOR ===
+        val visualList = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+
+        fun makeCompactNumberInput(initialVal: Int, widthDp: Int, onChange: (Int) -> Unit): EditText {
+            return EditText(ctx).apply {
+                setText(initialVal.toString())
+                setTextColor(TEXT_PRIMARY)
+                setHintTextColor(TEXT_MUTED)
+                textSize = 12f
+                typeface = Typeface.MONOSPACE
+                fontFeatureSettings = "tnum"
+                inputType = InputType.TYPE_CLASS_NUMBER
+                gravity = Gravity.CENTER
+                isSingleLine = true
+                background = makeCardBg(BG_SURFACE, 0, STROKE_SUBTLE, 1)
+                setPadding(dp(4), 0, dp(4), 0)
+                layoutParams = LinearLayout.LayoutParams(dp(widthDp), dp(32))
+                addTextChangedListener(object : android.text.TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                    override fun afterTextChanged(s: android.text.Editable?) {
+                        s?.toString()?.toIntOrNull()?.let(onChange)
+                    }
+                })
+            }
+        }
+
+        fun makeMiniLabel(textStr: String): TextView = TextView(ctx).apply {
+            text = textStr
+            setTextColor(TEXT_MUTED)
+            textSize = 12f
+            setPadding(dp(4), 0, dp(4), 0)
+        }
+
+        fun makeInlinePickBtn(onPick: () -> Unit): TextView = TextView(ctx).apply {
+            text = loc.getString(R.string.macro_pick_short)
+            setTextColor(ACCENT_PRIMARY)
+            textSize = 12f
+            typeface = mediumType
+            gravity = Gravity.CENTER
+            background = makeCardBg(0x26D9923B.toInt(), 0, ACCENT_FORGE, 1)
+            setPadding(dp(8), 0, dp(8), 0)
+            isClickable = true
+            isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(32))
+                .apply { marginStart = dp(6) }
+            setOnClickListener { onPick() }
+        }
+
+        fun launchVisualPicker(onPickedCoords: (Int, Int) -> Unit) {
             dismissActiveDialog()
             startMacroPositionPicker(
                 onPicked = { px, py ->
-                    val prefix = if (selStart > 0 && !curText[selStart - 1].isWhitespace()) " " else ""
-                    val suffix = if (selEnd < curText.length && !curText[selEnd].isWhitespace()) " " else ""
-                    val insert = "$prefix$px $py$suffix"
-                    val updated = curText.substring(0, selStart) + insert + curText.substring(selEnd)
-                    val newCursor = (selStart + insert.length).coerceIn(0, updated.length)
-                    showMacroEditorDialog(entry, idx, updated, newCursor, chosenKey)
+                    onPickedCoords(px, py)
+                    val updated = MacroScriptCodec.serialize(blocks)
+                    showMacroEditorDialog(entry, idx, updated, updated.length, chosenKey, draftTab = 0)
                 },
                 onCancelled = {
-                    showMacroEditorDialog(entry, idx, curText, selStart, chosenKey)
+                    val cur = MacroScriptCodec.serialize(blocks)
+                    showMacroEditorDialog(entry, idx, cur, cur.length, chosenKey, draftTab = 0)
                 }
             )
         }
-        btnPickPos.layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(6) }
-        toolbar.addView(btnKey)
-        toolbar.addView(btnPickPos)
-        body.addView(toolbar)
 
-        // Quick Insert chips (inserts at current caret position)
-        body.addView(makeSectionHeader(ctx, loc.getString(R.string.macro_quick_insert)))
+        fun showAddCommandDialog() {
+            val addRoot = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                background = makeCardBg(BG_SURFACE, 0, STROKE_SUBTLE, 1)
+                setPadding(dp(16), dp(12), dp(16), dp(12))
+            }
+            val addDlg = AlertDialog.Builder(ctx).setView(addRoot).create()
+            addDlg.window?.setBackgroundDrawableResource(android.R.color.transparent)
+
+            val addHeader = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, 0, 0, dp(8))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40))
+            }
+            addHeader.addView(TextView(ctx).apply {
+                text = loc.getString(R.string.macro_add_title)
+                setTextColor(TEXT_PRIMARY)
+                textSize = 16f
+                typeface = mediumType
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            addHeader.addView(ImageView(ctx).apply {
+                setImageResource(R.drawable.ic_af_close)
+                setColorFilter(TEXT_MUTED)
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+                contentDescription = loc.getString(R.string.close)
+                layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
+                setOnClickListener { addDlg.dismiss() }
+            })
+            addRoot.addView(addHeader)
+            addRoot.addView(View(ctx).apply {
+                setBackgroundColor(STROKE_SUBTLE)
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1))
+                    .apply { bottomMargin = dp(8) }
+            })
+
+            val cx = (screenWidth / 2).coerceAtLeast(100)
+            val cy = (screenHeight / 2).coerceAtLeast(100)
+            val options: List<Pair<String, () -> Unit>> = listOf(
+                loc.getString(R.string.macro_cmd_tap) to { blocks.add(MacroBlock.Tap(cx, cy, 50)) },
+                loc.getString(R.string.macro_cmd_swipe) to { blocks.add(MacroBlock.Swipe(cx, cy + 80, cx, (cy - 120).coerceAtLeast(0), 80)) },
+                loc.getString(R.string.macro_cmd_sleep) to { blocks.add(MacroBlock.Sleep(50)) },
+                loc.getString(R.string.macro_cmd_mouse) to { blocks.add(MacroBlock.Mouse("off", 0)) },
+                loc.getString(R.string.macro_cmd_keydown) to { blocks.add(MacroBlock.KeyDown("KEY_SPACE")) },
+                loc.getString(R.string.macro_cmd_keyup) to { blocks.add(MacroBlock.KeyUp("KEY_SPACE")) },
+                loc.getString(R.string.macro_cmd_loop) to {
+                    blocks.add(MacroBlock.Loop(0))
+                    blocks.add(MacroBlock.EndLoop)
+                },
+                loc.getString(R.string.macro_cmd_swmap) to { blocks.add(MacroBlock.SwitchMap(1)) },
+                loc.getString(R.string.macro_cmd_onrelease) to { blocks.add(MacroBlock.OnRelease) }
+            )
+
+            var r = 0
+            while (r < options.size) {
+                val row = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                        .apply { bottomMargin = dp(6) }
+                }
+                for (c in 0..1) {
+                    val item = options.getOrNull(r + c)
+                    if (item != null) {
+                        val (title, action) = item
+                        row.addView(TextView(ctx).apply {
+                            text = title
+                            setTextColor(TEXT_PRIMARY)
+                            textSize = 13f
+                            typeface = mediumType
+                            gravity = Gravity.CENTER
+                            background = makeCardBg(BG_ELEVATED, 0, STROKE_SUBTLE, 1)
+                            isClickable = true
+                            isFocusable = true
+                            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply {
+                                if (c == 0) marginEnd = dp(4) else marginStart = dp(4)
+                            }
+                            setOnClickListener {
+                                action()
+                                addDlg.dismiss()
+                                rebuildVisualBlocks()
+                            }
+                        })
+                    } else {
+                        row.addView(View(ctx).apply {
+                            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4) }
+                        })
+                    }
+                }
+                addRoot.addView(row)
+                r += 2
+            }
+
+            addDlg.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+            addDlg.show()
+        }
+
+        rebuildVisualBlocks = {
+            visualList.removeAllViews()
+            if (blocks.isEmpty()) {
+                visualList.addView(TextView(ctx).apply {
+                    text = loc.getString(R.string.macro_empty_visual)
+                    setTextColor(TEXT_MUTED)
+                    textSize = 13f
+                    gravity = Gravity.CENTER
+                    background = makeCardBg(BG_ELEVATED, 0, STROKE_SUBTLE, 1)
+                    setPadding(dp(16), dp(24), dp(16), dp(24))
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                        .apply { bottomMargin = dp(8) }
+                })
+            } else {
+                var depth = 0
+                blocks.forEachIndexed { bIdx, block ->
+                    if (block is MacroBlock.EndLoop && depth > 0) depth--
+                    if (block is MacroBlock.OnRelease) depth = 0
+                    val indentPx = (depth.coerceAtMost(3)) * dp(12)
+
+                    val isStructural = block is MacroBlock.Loop || block is MacroBlock.EndLoop || block is MacroBlock.OnRelease
+                    val card = LinearLayout(ctx).apply {
+                        orientation = LinearLayout.VERTICAL
+                        background = makeCardBg(
+                            if (block is MacroBlock.OnRelease) 0x1FD9923B.toInt() else BG_ELEVATED,
+                            0,
+                            if (isStructural) ACCENT_FORGE else STROKE_SUBTLE,
+                            1
+                        )
+                        setPadding(dp(8), dp(6), dp(8), dp(6))
+                        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                            .apply {
+                                marginStart = indentPx
+                                bottomMargin = dp(6)
+                            }
+                    }
+
+                    val titleStr = when (block) {
+                        is MacroBlock.Tap -> loc.getString(R.string.macro_cmd_tap)
+                        is MacroBlock.Swipe -> loc.getString(R.string.macro_cmd_swipe)
+                        is MacroBlock.Sleep -> loc.getString(R.string.macro_cmd_sleep)
+                        is MacroBlock.Mouse -> loc.getString(R.string.macro_cmd_mouse)
+                        is MacroBlock.SwitchMap -> loc.getString(R.string.macro_cmd_swmap)
+                        is MacroBlock.KeyDown -> loc.getString(R.string.macro_cmd_keydown)
+                        is MacroBlock.KeyUp -> loc.getString(R.string.macro_cmd_keyup)
+                        is MacroBlock.Loop -> loc.getString(R.string.macro_cmd_loop)
+                        is MacroBlock.EndLoop -> loc.getString(R.string.macro_cmd_endloop)
+                        is MacroBlock.OnRelease -> loc.getString(R.string.macro_cmd_onrelease)
+                        is MacroBlock.Raw -> loc.getString(R.string.macro_cmd_raw)
+                    }
+
+                    // Block header row: #index + Command name + Up/Down/Delete
+                    val topRow = LinearLayout(ctx).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(28))
+                    }
+                    topRow.addView(TextView(ctx).apply {
+                        text = "#${bIdx + 1}"
+                        setTextColor(TEXT_MUTED)
+                        textSize = 11f
+                        typeface = Typeface.MONOSPACE
+                        fontFeatureSettings = "tnum"
+                        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                            .apply { marginEnd = dp(6) }
+                    })
+                    topRow.addView(TextView(ctx).apply {
+                        text = titleStr
+                        setTextColor(if (isStructural) ACCENT_PRIMARY else TEXT_PRIMARY)
+                        textSize = 12f
+                        typeface = mediumType
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    })
+
+                    val upBtn = ImageView(ctx).apply {
+                        setImageResource(R.drawable.ic_af_chevron_right)
+                        rotation = -90f
+                        setColorFilter(if (bIdx > 0) TEXT_PRIMARY else TEXT_MUTED)
+                        alpha = if (bIdx > 0) 1f else 0.35f
+                        setPadding(dp(4), dp(4), dp(4), dp(4))
+                        contentDescription = loc.getString(R.string.macro_move_up)
+                        layoutParams = LinearLayout.LayoutParams(dp(28), dp(28))
+                        isEnabled = bIdx > 0
+                        setOnClickListener {
+                            if (bIdx > 0) {
+                                val item = blocks.removeAt(bIdx)
+                                blocks.add(bIdx - 1, item)
+                                rebuildVisualBlocks()
+                            }
+                        }
+                    }
+                    val downBtn = ImageView(ctx).apply {
+                        setImageResource(R.drawable.ic_af_chevron_right)
+                        rotation = 90f
+                        setColorFilter(if (bIdx < blocks.lastIndex) TEXT_PRIMARY else TEXT_MUTED)
+                        alpha = if (bIdx < blocks.lastIndex) 1f else 0.35f
+                        setPadding(dp(4), dp(4), dp(4), dp(4))
+                        contentDescription = loc.getString(R.string.macro_move_down)
+                        layoutParams = LinearLayout.LayoutParams(dp(28), dp(28))
+                        isEnabled = bIdx < blocks.lastIndex
+                        setOnClickListener {
+                            if (bIdx < blocks.lastIndex) {
+                                val item = blocks.removeAt(bIdx)
+                                blocks.add(bIdx + 1, item)
+                                rebuildVisualBlocks()
+                            }
+                        }
+                    }
+                    val delBtn = ImageView(ctx).apply {
+                        setImageResource(R.drawable.ic_af_trash)
+                        setColorFilter(ACCENT_DANGER)
+                        setPadding(dp(4), dp(4), dp(4), dp(4))
+                        contentDescription = loc.getString(R.string.macro_delete_step)
+                        layoutParams = LinearLayout.LayoutParams(dp(28), dp(28)).apply { marginStart = dp(2) }
+                        setOnClickListener {
+                            blocks.removeAt(bIdx)
+                            rebuildVisualBlocks()
+                        }
+                    }
+                    topRow.addView(upBtn)
+                    topRow.addView(downBtn)
+                    topRow.addView(delBtn)
+                    card.addView(topRow)
+
+                    // Block parameter controls
+                    when (block) {
+                        is MacroBlock.Tap -> {
+                            val row = LinearLayout(ctx).apply {
+                                orientation = LinearLayout.HORIZONTAL
+                                gravity = Gravity.CENTER_VERTICAL
+                                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                                    .apply { topMargin = dp(6) }
+                            }
+                            row.addView(makeMiniLabel("X"))
+                            row.addView(makeCompactNumberInput(block.x, 56) { block.x = it })
+                            row.addView(makeMiniLabel("Y"))
+                            row.addView(makeCompactNumberInput(block.y, 56) { block.y = it })
+                            row.addView(makeMiniLabel("ms"))
+                            row.addView(makeCompactNumberInput(block.durationMs, 48) { block.durationMs = it.coerceAtLeast(1) })
+                            row.addView(makeInlinePickBtn {
+                                launchVisualPicker { px, py ->
+                                    block.x = px
+                                    block.y = py
+                                }
+                            })
+                            card.addView(row)
+                        }
+                        is MacroBlock.Swipe -> {
+                            val fromRow = LinearLayout(ctx).apply {
+                                orientation = LinearLayout.HORIZONTAL
+                                gravity = Gravity.CENTER_VERTICAL
+                                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                                    .apply { topMargin = dp(6) }
+                            }
+                            fromRow.addView(makeMiniLabel(loc.getString(R.string.macro_field_from)))
+                            fromRow.addView(makeCompactNumberInput(block.x1, 56) { block.x1 = it })
+                            fromRow.addView(makeMiniLabel(","))
+                            fromRow.addView(makeCompactNumberInput(block.y1, 56) { block.y1 = it })
+                            fromRow.addView(makeInlinePickBtn {
+                                launchVisualPicker { px, py ->
+                                    block.x1 = px
+                                    block.y1 = py
+                                }
+                            })
+                            card.addView(fromRow)
+
+                            val toRow = LinearLayout(ctx).apply {
+                                orientation = LinearLayout.HORIZONTAL
+                                gravity = Gravity.CENTER_VERTICAL
+                                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                                    .apply { topMargin = dp(4) }
+                            }
+                            toRow.addView(makeMiniLabel(loc.getString(R.string.macro_field_to)))
+                            toRow.addView(makeCompactNumberInput(block.x2, 56) { block.x2 = it })
+                            toRow.addView(makeMiniLabel(","))
+                            toRow.addView(makeCompactNumberInput(block.y2, 56) { block.y2 = it })
+                            toRow.addView(makeMiniLabel("ms"))
+                            toRow.addView(makeCompactNumberInput(block.durationMs, 48) { block.durationMs = it.coerceAtLeast(1) })
+                            toRow.addView(makeInlinePickBtn {
+                                launchVisualPicker { px, py ->
+                                    block.x2 = px
+                                    block.y2 = py
+                                }
+                            })
+                            card.addView(toRow)
+                        }
+                        is MacroBlock.Sleep -> {
+                            val row = LinearLayout(ctx).apply {
+                                orientation = LinearLayout.HORIZONTAL
+                                gravity = Gravity.CENTER_VERTICAL
+                                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                                    .apply { topMargin = dp(6) }
+                            }
+                            row.addView(makeCompactNumberInput(block.ms, 80) { block.ms = it.coerceAtLeast(0) })
+                            row.addView(makeMiniLabel("ms"))
+                            card.addView(row)
+                        }
+                        is MacroBlock.Mouse -> {
+                            val actions = listOf("on", "off", "switch", "reset")
+                            val seg = LinearLayout(ctx).apply {
+                                orientation = LinearLayout.HORIZONTAL
+                                background = makeCardBg(BG_SURFACE, 0, STROKE_SUBTLE, 1)
+                                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(32))
+                                    .apply { topMargin = dp(6) }
+                            }
+                            val segBtns = mutableListOf<TextView>()
+                            fun refreshSeg() {
+                                segBtns.forEachIndexed { i, tv ->
+                                    val sel = actions[i] == block.action
+                                    tv.setTextColor(if (sel) ACCENT_PRIMARY else TEXT_MUTED)
+                                    tv.background = if (sel) makeCardBg(0x26D9923B.toInt(), 0, ACCENT_FORGE, 1) else null
+                                }
+                            }
+                            actions.forEachIndexed { i, act ->
+                                if (i > 0) {
+                                    seg.addView(View(ctx).apply {
+                                        setBackgroundColor(STROKE_SUBTLE)
+                                        layoutParams = LinearLayout.LayoutParams(dp(1), LinearLayout.LayoutParams.MATCH_PARENT)
+                                    })
+                                }
+                                val tv = TextView(ctx).apply {
+                                    text = act
+                                    textSize = 12f
+                                    typeface = Typeface.MONOSPACE
+                                    gravity = Gravity.CENTER
+                                    isClickable = true
+                                    isFocusable = true
+                                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
+                                    setOnClickListener {
+                                        block.action = act
+                                        refreshSeg()
+                                    }
+                                }
+                                segBtns.add(tv)
+                                seg.addView(tv)
+                            }
+                            refreshSeg()
+                            card.addView(seg)
+
+                            val delayRow = LinearLayout(ctx).apply {
+                                orientation = LinearLayout.HORIZONTAL
+                                gravity = Gravity.CENTER_VERTICAL
+                                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                                    .apply { topMargin = dp(4) }
+                            }
+                            delayRow.addView(makeMiniLabel(loc.getString(R.string.macro_field_delay)))
+                            delayRow.addView(makeCompactNumberInput(block.delayMs, 64) { block.delayMs = it.coerceAtLeast(0) })
+                            delayRow.addView(makeMiniLabel("ms"))
+                            card.addView(delayRow)
+                        }
+                        is MacroBlock.SwitchMap -> {
+                            val row = LinearLayout(ctx).apply {
+                                orientation = LinearLayout.HORIZONTAL
+                                gravity = Gravity.CENTER_VERTICAL
+                                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                                    .apply { topMargin = dp(6) }
+                            }
+                            row.addView(makeMiniLabel(loc.getString(R.string.macro_field_slot)))
+                            row.addView(makeCompactNumberInput(block.slot, 64) { block.slot = it.coerceIn(1, AppPreferences.MAX_MAPPING_SLOTS) })
+                            card.addView(row)
+                        }
+                        is MacroBlock.KeyDown -> {
+                            val keyBtn = TextView(ctx).apply {
+                                text = EvdevKeyMapper.toShortLabel(block.key)
+                                setTextColor(ACCENT_PRIMARY)
+                                textSize = 12f
+                                typeface = Typeface.MONOSPACE
+                                fontFeatureSettings = "tnum"
+                                gravity = Gravity.CENTER
+                                background = makeCardBg(BG_SURFACE, 0, STROKE_SUBTLE, 1)
+                                setPadding(dp(12), 0, dp(12), 0)
+                                isClickable = true
+                                isFocusable = true
+                                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(32))
+                                    .apply { topMargin = dp(6) }
+                                setOnClickListener {
+                                    showKeyCaptureDialog(loc.getString(R.string.macro_cmd_keydown)) { k ->
+                                        block.key = k
+                                        text = EvdevKeyMapper.toShortLabel(k)
+                                    }
+                                }
+                            }
+                            card.addView(keyBtn)
+                        }
+                        is MacroBlock.KeyUp -> {
+                            val keyBtn = TextView(ctx).apply {
+                                text = EvdevKeyMapper.toShortLabel(block.key)
+                                setTextColor(ACCENT_PRIMARY)
+                                textSize = 12f
+                                typeface = Typeface.MONOSPACE
+                                fontFeatureSettings = "tnum"
+                                gravity = Gravity.CENTER
+                                background = makeCardBg(BG_SURFACE, 0, STROKE_SUBTLE, 1)
+                                setPadding(dp(12), 0, dp(12), 0)
+                                isClickable = true
+                                isFocusable = true
+                                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(32))
+                                    .apply { topMargin = dp(6) }
+                                setOnClickListener {
+                                    showKeyCaptureDialog(loc.getString(R.string.macro_cmd_keyup)) { k ->
+                                        block.key = k
+                                        text = EvdevKeyMapper.toShortLabel(k)
+                                    }
+                                }
+                            }
+                            card.addView(keyBtn)
+                        }
+                        is MacroBlock.Loop -> {
+                            val row = LinearLayout(ctx).apply {
+                                orientation = LinearLayout.HORIZONTAL
+                                gravity = Gravity.CENTER_VERTICAL
+                                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                                    .apply { topMargin = dp(6) }
+                            }
+                            row.addView(makeMiniLabel(loc.getString(R.string.macro_field_count)))
+                            row.addView(makeCompactNumberInput(block.count, 64) { block.count = it.coerceAtLeast(0) })
+                            card.addView(row)
+                        }
+                        is MacroBlock.Raw -> {
+                            val rawEt = EditText(ctx).apply {
+                                setText(block.line)
+                                setTextColor(TEXT_PRIMARY)
+                                textSize = 12f
+                                typeface = Typeface.MONOSPACE
+                                isSingleLine = true
+                                background = makeCardBg(BG_SURFACE, 0, STROKE_SUBTLE, 1)
+                                setPadding(dp(8), 0, dp(8), 0)
+                                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(32))
+                                    .apply { topMargin = dp(6) }
+                                addTextChangedListener(object : android.text.TextWatcher {
+                                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                                    override fun afterTextChanged(s: android.text.Editable?) {
+                                        block.line = s?.toString().orEmpty()
+                                    }
+                                })
+                            }
+                            card.addView(rawEt)
+                        }
+                        is MacroBlock.EndLoop, is MacroBlock.OnRelease -> Unit
+                    }
+
+                    visualList.addView(card)
+                    if (block is MacroBlock.Loop) depth++
+                }
+            }
+        }
+        rebuildVisualBlocks()
+
+        val btnAddCmd = TextView(ctx).apply {
+            text = loc.getString(R.string.macro_add_command)
+            setTextColor(ACCENT_PRIMARY)
+            textSize = 13f
+            typeface = mediumType
+            gravity = Gravity.CENTER
+            background = makeCardBg(0x26D9923B.toInt(), 0, ACCENT_FORGE, 1)
+            isClickable = true
+            isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(36))
+                .apply { topMargin = dp(4) }
+            setOnClickListener { showAddCommandDialog() }
+        }
+        visualPane.addView(visualList)
+        visualPane.addView(btnAddCmd)
+
+        // === TAB 1: CODE EDITOR ===
+        val codeToolsRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(36))
+                .apply { bottomMargin = dp(8) }
+        }
+        val syntaxHelpView = TextView(ctx).apply {
+            text = loc.getString(R.string.macro_hint)
+            setTextColor(TEXT_MUTED)
+            typeface = Typeface.MONOSPACE
+            textSize = 11f
+            background = makeCardBg(BG_ELEVATED, 0, STROKE_SUBTLE, 1)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { bottomMargin = dp(8) }
+        }
+        codeToolsRow.addView(TextView(ctx).apply {
+            text = loc.getString(R.string.macro_pick_position)
+            setTextColor(ACCENT_PRIMARY)
+            textSize = 12f
+            typeface = mediumType
+            gravity = Gravity.CENTER
+            background = makeCardBg(0x26D9923B.toInt(), 0, ACCENT_FORGE, 1)
+            isClickable = true
+            isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginEnd = dp(4) }
+            setOnClickListener {
+                val curText = etScript.text.toString()
+                val selStart = etScript.selectionStart.coerceIn(0, curText.length)
+                val selEnd = etScript.selectionEnd.coerceIn(selStart, curText.length)
+                dismissActiveDialog()
+                startMacroPositionPicker(
+                    onPicked = { px, py ->
+                        val prefix = if (selStart > 0 && !curText[selStart - 1].isWhitespace()) " " else ""
+                        val suffix = if (selEnd < curText.length && !curText[selEnd].isWhitespace()) " " else ""
+                        val insert = "$prefix$px $py$suffix"
+                        val updated = curText.substring(0, selStart) + insert + curText.substring(selEnd)
+                        val newCursor = (selStart + insert.length).coerceIn(0, updated.length)
+                        showMacroEditorDialog(entry, idx, updated, newCursor, chosenKey, draftTab = 1)
+                    },
+                    onCancelled = {
+                        showMacroEditorDialog(entry, idx, curText, selStart, chosenKey, draftTab = 1)
+                    }
+                )
+            }
+        })
+        codeToolsRow.addView(TextView(ctx).apply {
+            text = loc.getString(R.string.macro_syntax_help)
+            setTextColor(TEXT_PRIMARY)
+            textSize = 12f
+            typeface = mediumType
+            gravity = Gravity.CENTER
+            background = makeCardBg(BG_ELEVATED, 0, STROKE_SUBTLE, 1)
+            isClickable = true
+            isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginStart = dp(4) }
+            setOnClickListener {
+                syntaxHelpView.visibility = if (syntaxHelpView.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            }
+        })
+        codePane.addView(codeToolsRow)
+
         val sugScroll = HorizontalScrollView(ctx).apply {
             isHorizontalScrollBarEnabled = false
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(8) }
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { bottomMargin = dp(8) }
         }
         val sugRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
         MacroEngine.SUGGESTION_COMMANDS.forEach { cmd ->
             sugRow.addView(
-                makePillButton(ctx, cmd, BG_ELEVATED, heightDp = 40, radiusDp = 8) {
+                makePillButton(ctx, cmd, BG_ELEVATED, heightDp = 32, radiusDp = 0) {
                     val cur = etScript.text.toString()
                     val selStart = etScript.selectionStart.coerceIn(0, cur.length)
                     val selEnd = etScript.selectionEnd.coerceIn(selStart, cur.length)
@@ -3676,94 +4294,57 @@ class FloatingOverlayService : Service() {
                     etScript.setSelection((selStart + insert.length).coerceIn(0, etScript.text.length))
                     etScript.requestFocus()
                 }.apply {
-                    textSize = 11.5f
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT,
-                        dp(40)
-                    ).apply { marginEnd = dp(6) }
+                    textSize = 12f
+                    typeface = Typeface.MONOSPACE
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(32))
+                        .apply { marginEnd = dp(4) }
                 }
             )
         }
         sugScroll.addView(sugRow)
-        body.addView(sugScroll)
+        codePane.addView(sugScroll)
+        codePane.addView(syntaxHelpView)
+        codePane.addView(etScript)
 
-        // Script section header + collapsible syntax help
-        val syntaxHelpView = TextView(ctx).apply {
-            text = loc.getString(R.string.macro_hint)
-            setTextColor(TEXT_MUTED)
-            typeface = Typeface.MONOSPACE
-            textSize = 11f
-            background = makeCardBg(BG_SECONDARY, 8, STROKE_SUBTLE, 1)
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-            visibility = View.GONE
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(8) }
+        val body = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(visualPane)
+            addView(codePane)
         }
-        val scriptHeader = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(2); bottomMargin = dp(6) }
+        val scroll = ScrollView(ctx).apply {
+            isVerticalScrollBarEnabled = false
+            addView(body)
         }
-        scriptHeader.addView(TextView(ctx).apply {
-            text = loc.getString(R.string.macro_script_label).uppercase()
-            setTextColor(ACCENT_FORGE)
-            textSize = 11.5f
-            typeface = Typeface.DEFAULT_BOLD
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        scriptHeader.addView(makePillButton(ctx, loc.getString(R.string.macro_syntax_help), BG_ELEVATED, heightDp = 32, radiusDp = 8) {
-            syntaxHelpView.visibility = if (syntaxHelpView.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-        }.apply {
-            textSize = 11f
-            setPadding(dp(10), 0, dp(10), 0)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                dp(32)
-            )
-        })
-        body.addView(scriptHeader)
-        body.addView(syntaxHelpView)
-        body.addView(etScript)
+        root.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        scroll.addView(body)
-        root.addView(
-            scroll,
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
-        )
-
-        // Footer actions
+        // Footer actions: Remove (danger outline) | Cancel (secondary) | Save (sole primary CTA)
         val footer = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(12) }
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = dp(12) }
         }
-        footer.addView(makePillButton(ctx, loc.getString(R.string.remove), ACCENT_DANGER, heightDp = 44) {
+        footer.addView(makePillButton(ctx, loc.getString(R.string.remove), BG_ELEVATED, heightDp = 40, radiusDp = 0, strokeColor = ACCENT_DANGER) {
             if (idx in macros.indices) macros.removeAt(idx)
             selectedWidgetTag = null
             dlg.dismiss()
             rebuildEditorViews()
         }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(6) }
+            setTextColor(ACCENT_DANGER)
+            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(4) }
         })
-        footer.addView(makePillButton(ctx, loc.getString(R.string.cancel), BG_SECONDARY, heightDp = 44) {
+        footer.addView(makePillButton(ctx, loc.getString(R.string.cancel), BG_SECONDARY, heightDp = 40, radiusDp = 0) {
             dlg.dismiss()
         }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(6) }
+            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4); marginEnd = dp(4) }
         })
-        footer.addView(makePillButton(ctx, loc.getString(R.string.save), ACCENT_PRIMARY, heightDp = 44) {
+        footer.addView(makePillButton(ctx, loc.getString(R.string.save), ACCENT_PRIMARY, heightDp = 40, radiusDp = 0) {
             entry.key = chosenKey
-            entry.text = etScript.text.toString()
+            entry.text = if (activeTab == 0) MacroScriptCodec.serialize(blocks) else etScript.text.toString()
             dlg.dismiss()
             rebuildEditorViews()
         }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1.2f)
+            setTextColor(ACCENT_INK)
+            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1.2f).apply { marginStart = dp(4) }
         })
         root.addView(footer)
 
