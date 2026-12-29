@@ -77,6 +77,11 @@
     <string name="fps_cursor_restore_center">Screen center</string>
     <string name="fps_cursor_restore_last">Last hidden position</string>
     <string name="fps_cursor_restore_title">Cursor reappear position</string>
+    <string name="fps_fire_sens_y">Fire Sens Y</string>
+    <string name="fps_fire_y_enable">Fire Y boost (Dual-State Y)</string>
+    <string name="fps_fire_y_hint">Uses Fire Sens Y and relaxes Y resistance while holding Left Click</string>
+    <string name="fps_idle_recenter">Idle auto-recenter</string>
+    <string name="fps_idle_recenter_hint">Recenters aim after 120 ms idle when not firing</string>
     <string name="fps_only_crosshair">Hide crosshair outside FPS Look</string>
     <string name="fps_resistance_section">Resistance</string>
     <string name="fps_sens_section">Sensitivity</string>

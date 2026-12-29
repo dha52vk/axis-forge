@@ -103,6 +103,9 @@ data class FpsCameraConfig(
     val adsMode: Int = 0, // 0=Hold, 1=Toggle, 2=Hybrid
     val adsSensitivityX: Float = 0.6f,
     val adsSensitivityY: Float = 0.6f,
+    val idleRecenterEnabled: Boolean = false,
+    val fireSensYEnabled: Boolean = false,
+    val fireSensitivityY: Float = 1.5f,
     val displayDensityDpi: Int = 0
 ) : Parcelable {
 
@@ -130,6 +133,9 @@ data class FpsCameraConfig(
         put("adsMode", adsMode)
         put("adsSensitivityX", adsSensitivityX.toDouble())
         put("adsSensitivityY", adsSensitivityY.toDouble())
+        put("idleRecenterEnabled", idleRecenterEnabled)
+        put("fireSensYEnabled", fireSensYEnabled)
+        put("fireSensitivityY", fireSensitivityY.toDouble())
         put("displayDensityDpi", displayDensityDpi)
     }
 
@@ -156,6 +162,9 @@ data class FpsCameraConfig(
         dest.writeInt(adsMode)
         dest.writeFloat(adsSensitivityX)
         dest.writeFloat(adsSensitivityY)
+        dest.writeInt(if (idleRecenterEnabled) 1 else 0)
+        dest.writeInt(if (fireSensYEnabled) 1 else 0)
+        dest.writeFloat(fireSensitivityY)
         dest.writeInt(displayDensityDpi)
     }
 
@@ -191,6 +200,9 @@ data class FpsCameraConfig(
                 adsMode = json.optInt("adsMode", 0).coerceIn(0, 2),
                 adsSensitivityX = json.optDouble("adsSensitivityX", 0.6).toFloat(),
                 adsSensitivityY = json.optDouble("adsSensitivityY", 0.6).toFloat(),
+                idleRecenterEnabled = json.optBoolean("idleRecenterEnabled", false),
+                fireSensYEnabled = json.optBoolean("fireSensYEnabled", false),
+                fireSensitivityY = json.optDouble("fireSensitivityY", 1.5).toFloat(),
                 displayDensityDpi = json.optInt("displayDensityDpi", 0)
             )
         }
@@ -218,6 +230,9 @@ data class FpsCameraConfig(
                 adsMode = source.readInt().coerceIn(0, 2),
                 adsSensitivityX = source.readFloat(),
                 adsSensitivityY = source.readFloat(),
+                idleRecenterEnabled = source.readInt() != 0,
+                fireSensYEnabled = source.readInt() != 0,
+                fireSensitivityY = source.readFloat(),
                 displayDensityDpi = source.readInt()
             )
 

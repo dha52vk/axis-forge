@@ -159,6 +159,10 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
         resumeHeldInputsAfterPhysicalTouch()
     }
 
+    private val idleRecenterRunnable = Runnable {
+        performIdleRecenter()
+    }
+
     private val regrabRunnable = Runnable {
         if (!active) return@Runnable
         releaseAllHeldInputs()
@@ -257,6 +261,7 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
         adsActive = false
         adsDownTimeMs = 0L
         handler.removeCallbacks(resumeAfterTouchRunnable)
+        handler.removeCallbacks(idleRecenterRunnable)
         handler.removeCallbacks(regrabRunnable)
         handler.removeCallbacks(imeCheckRunnable)
         macroEngine.stopAll()
@@ -801,6 +806,7 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
         if (touching) {
             touchWarningActive = true
             handler.removeCallbacks(resumeAfterTouchRunnable)
+            handler.removeCallbacks(idleRecenterRunnable)
             injector.cancelAll()
             aimDown = false
             lastMouseNs = 0L
@@ -877,6 +883,10 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
                 return
             } else if (!pressed) {
                 releaseVirtualMouseIfDown()
+                if (profile.fpsCamera.enabled && profile.fpsCamera.idleRecenterEnabled) {
+                    handler.removeCallbacks(idleRecenterRunnable)
+                    handler.postDelayed(idleRecenterRunnable, 120L)
+                }
             }
         }
 
@@ -1064,24 +1074,51 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
     }
 
     private fun liftAimPointer() {
+        handler.removeCallbacks(idleRecenterRunnable)
         if (aimDown) {
             aimDown = false
             injector.up(PTR_FPS_AIM, aimX, aimY)
         }
     }
 
+    private fun performIdleRecenter() {
+        if (!active || paused || inputDisabled || physicalTouching) return
+        val cfg = profile.fpsCamera
+        if (!fpsMode || !cfg.enabled || !cfg.idleRecenterEnabled || !aimDown) return
+        if (pressedKeys.contains("BTN_LEFT") || activeRadials.isNotEmpty()) return
+        val cx = cfg.centerX.takeIf { it > 0 }?.toFloat() ?: (screenWidth * 0.72f)
+        val cy = cfg.centerY.takeIf { it > 0 }?.toFloat() ?: (screenHeight * 0.5f)
+        if (hypot(aimX - cx, aimY - cy) <= 120f) return
+        injector.up(PTR_FPS_AIM, aimX, aimY)
+        aimX = cx
+        aimY = cy
+        aimAnchorX = cx
+        aimAnchorY = cy
+        injector.down(PTR_FPS_AIM, aimX, aimY)
+    }
+
     private fun handleFpsMouseDelta(dx: Int, dy: Int, count: Int) {
         val cfg = profile.fpsCamera
         ensureAimDown()
+        if (cfg.idleRecenterEnabled) {
+            handler.removeCallbacks(idleRecenterRunnable)
+            handler.postDelayed(idleRecenterRunnable, 120L)
+        }
 
+        val fireActive = pressedKeys.contains("BTN_LEFT")
+        val fireYBoost = cfg.fireSensYEnabled && fireActive && !(cfg.adsEnabled && adsActive)
         val baseSensX = if (cfg.adsEnabled && adsActive) cfg.adsSensitivityX else cfg.sensitivityX
-        val baseSensY = if (cfg.adsEnabled && adsActive) cfg.adsSensitivityY else cfg.sensitivityY
+        val baseSensY = when {
+            cfg.adsEnabled && adsActive -> cfg.adsSensitivityY
+            fireYBoost -> cfg.fireSensitivityY
+            else -> cfg.sensitivityY
+        }
         val sensX = cfg.sensitivity * baseSensX
         val sensY = cfg.sensitivity * baseSensY
         val invX = if (cfg.invertX) -1f else 1f
         val invY = if (cfg.invertY) -1f else 1f
         val resX = cfg.resistanceRatio
-        val resY = cfg.resistanceRatioY
+        val resY = if (fireYBoost) 0f else cfg.resistanceRatioY
         val nowNs = System.nanoTime()
 
         if (resX <= 0f && resY <= 0f) {

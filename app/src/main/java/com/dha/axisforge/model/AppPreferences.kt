@@ -218,6 +218,7 @@ object AppPreferences {
             "fps_resistance_off", "fps_resistance_y", "fps_resistance_off_y",
             "fps_edge_reset_mode", "fps_cursor_restore_mode", "mouse_polling_rate", "joy_delay",
             "fps_ads_enabled", "fps_ads_key", "fps_ads_mode", "fps_ads_sens_x", "fps_ads_sens_y",
+            "fps_idle_recenter", "fps_fire_y_enabled", "fps_fire_sens_y",
             "joy_key_up", "joy_key_down", "joy_key_left", "joy_key_right",
             "joy_opposite_cancellation", "hide_overlay_key", "hide_overlay_posx",
             "hide_overlay_posy", "mapper_toggle_key"
@@ -254,6 +255,7 @@ object AppPreferences {
             "fps_resistance_off", "fps_resistance_y", "fps_resistance_off_y",
             "fps_edge_reset_mode", "fps_cursor_restore_mode", "mouse_polling_rate", "joy_delay",
             "fps_ads_enabled", "fps_ads_key", "fps_ads_mode", "fps_ads_sens_x", "fps_ads_sens_y",
+            "fps_idle_recenter", "fps_fire_y_enabled", "fps_fire_sens_y",
             "joy_key_up", "joy_key_down", "joy_key_left", "joy_key_right",
             "joy_opposite_cancellation", "hide_overlay_key", "hide_overlay_posx",
             "hide_overlay_posy", "mapper_toggle_key", "slot_name", "slot_switch_key"
@@ -291,12 +293,13 @@ object AppPreferences {
     )
     private val JSON_FLOAT_KEYS = setOf(
         "fps_sens_x", "fps_sens_y", "fps_resistance", "fps_resistance_y",
-        "fps_ads_sens_x", "fps_ads_sens_y",
+        "fps_ads_sens_x", "fps_ads_sens_y", "fps_fire_sens_y",
         "hide_overlay_posx", "hide_overlay_posy"
     )
     private val JSON_BOOL_KEYS = setOf(
         "fps_resistance_off", "fps_resistance_off_y", "joy_opposite_cancellation",
-        "fps_invert_x", "fps_invert_y", "fps_ads_enabled"
+        "fps_invert_x", "fps_invert_y", "fps_ads_enabled",
+        "fps_idle_recenter", "fps_fire_y_enabled"
     )
     private val JSON_INT_KEYS = setOf(
         "fps_edge_reset_mode", "fps_cursor_restore_mode", "mouse_polling_rate", "joy_delay",
@@ -1137,6 +1140,9 @@ object AppPreferences {
             adsMode = kp.getInt(KeyPositionManager.slotKey(pkg, "fps_ads_mode", slot), 0).coerceIn(0, 2),
             adsSensitivityX = kp.getFloat(KeyPositionManager.slotKey(pkg, "fps_ads_sens_x", slot), 0.6f),
             adsSensitivityY = kp.getFloat(KeyPositionManager.slotKey(pkg, "fps_ads_sens_y", slot), 0.6f),
+            idleRecenterEnabled = kp.getBoolean(KeyPositionManager.slotKey(pkg, "fps_idle_recenter", slot), false),
+            fireSensYEnabled = kp.getBoolean(KeyPositionManager.slotKey(pkg, "fps_fire_y_enabled", slot), false),
+            fireSensitivityY = kp.getFloat(KeyPositionManager.slotKey(pkg, "fps_fire_sens_y", slot), 1.5f),
             displayDensityDpi = context.resources.displayMetrics.densityDpi
         )
 

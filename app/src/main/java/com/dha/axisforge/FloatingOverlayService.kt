@@ -2711,6 +2711,8 @@ class FloatingOverlayService : Service() {
         var adsMode = kp.getInt(KeyPositionManager.slotKey(targetPackage, "fps_ads_mode", activeSlot), 0).coerceIn(0, 2)
         var resXOn = !kp.getBoolean(KeyPositionManager.fpsResistanceOffKey(targetPackage, activeSlot), false)
         var resYOn = !kp.getBoolean(KeyPositionManager.fpsResistanceOffYKey(targetPackage, activeSlot), true)
+        var idleRecenter = kp.getBoolean(KeyPositionManager.slotKey(targetPackage, "fps_idle_recenter", activeSlot), false)
+        var fireYEnabled = kp.getBoolean(KeyPositionManager.slotKey(targetPackage, "fps_fire_y_enabled", activeSlot), false)
         var fpsOnlyCrosshair = AppPreferences.getFpsOnlyCrosshair(this, targetPackage)
         var edgeMode = kp.getInt(KeyPositionManager.fpsEdgeResetModeKey(targetPackage, activeSlot), 0).coerceIn(0, 2)
         var restoreMode = kp.getInt(KeyPositionManager.fpsCursorRestoreModeKey(targetPackage, activeSlot), 0).coerceIn(0, 1)
@@ -3051,6 +3053,39 @@ class FloatingOverlayService : Service() {
         })
         body.addView(adsPanel)
 
+        // 3b. Dual-State Y (Fire Y Boost while holding BTN_LEFT)
+        lateinit var fireYPanel: LinearLayout
+        val swFireY = makeDarkroomToggleRow(ctx, loc.getString(R.string.fps_fire_y_enable), fireYEnabled) { checked ->
+            fireYEnabled = checked
+            fireYPanel.visibility = if (checked) View.VISIBLE else View.GONE
+        }
+        body.addView(swFireY.view)
+        val etFireY = makeStyledInput(
+            ctx,
+            kp.getFloat(KeyPositionManager.slotKey(targetPackage, "fps_fire_sens_y", activeSlot), 1.5f).toString(),
+            loc.getString(R.string.fps_fire_sens_y),
+            decimalType
+        ).apply { typeface = Typeface.MONOSPACE; fontFeatureSettings = "tnum" }
+        fireYPanel = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = if (fireYEnabled) View.VISIBLE else View.GONE
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = dp(4) }
+            addView(TextView(ctx).apply {
+                text = loc.getString(R.string.fps_fire_y_hint)
+                setTextColor(TEXT_MUTED)
+                textSize = 12f
+                setPadding(0, 0, 0, dp(4))
+            })
+            addView(TextView(ctx).apply {
+                text = loc.getString(R.string.fps_fire_sens_y)
+                textSize = 12f
+                setTextColor(TEXT_MUTED)
+            })
+            addView(etFireY)
+        }
+        body.addView(fireYPanel)
+
         // 4. Resistance (intuitive ON/OFF switches; input shown only when ON)
         addSectionDivider()
         body.addView(makeSectionHeader(ctx, loc.getString(R.string.fps_resistance_section)))
@@ -3100,6 +3135,17 @@ class FloatingOverlayService : Service() {
             fpsOnlyCrosshair = checked
         }
         body.addView(swFpsCrosshair.view)
+
+        val swIdleRecenter = makeDarkroomToggleRow(ctx, loc.getString(R.string.fps_idle_recenter), idleRecenter) { checked ->
+            idleRecenter = checked
+        }
+        body.addView(swIdleRecenter.view)
+        body.addView(TextView(ctx).apply {
+            text = loc.getString(R.string.fps_idle_recenter_hint)
+            setTextColor(TEXT_MUTED)
+            textSize = 12f
+            setPadding(0, 0, 0, dp(4))
+        })
 
         body.addView(TextView(ctx).apply {
             text = "Edge reset"
@@ -3176,6 +3222,9 @@ class FloatingOverlayService : Service() {
                 .putInt(KeyPositionManager.slotKey(targetPackage, "fps_ads_mode", activeSlot), adsMode)
                 .putFloat(KeyPositionManager.slotKey(targetPackage, "fps_ads_sens_x", activeSlot), etAdsX.text.toString().toFloatOrNull() ?: 0.6f)
                 .putFloat(KeyPositionManager.slotKey(targetPackage, "fps_ads_sens_y", activeSlot), etAdsY.text.toString().toFloatOrNull() ?: 0.6f)
+                .putBoolean(KeyPositionManager.slotKey(targetPackage, "fps_fire_y_enabled", activeSlot), fireYEnabled)
+                .putFloat(KeyPositionManager.slotKey(targetPackage, "fps_fire_sens_y", activeSlot), etFireY.text.toString().toFloatOrNull() ?: 1.5f)
+                .putBoolean(KeyPositionManager.slotKey(targetPackage, "fps_idle_recenter", activeSlot), idleRecenter)
                 .putBoolean(KeyPositionManager.fpsResistanceOffKey(targetPackage, activeSlot), !resXOn)
                 .putFloat(KeyPositionManager.fpsResistanceKey(targetPackage, activeSlot), etResX.text.toString().toFloatOrNull() ?: 0.5f)
                 .putBoolean(KeyPositionManager.fpsResistanceOffYKey(targetPackage, activeSlot), !resYOn)

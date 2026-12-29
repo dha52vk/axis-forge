@@ -72,6 +72,11 @@
     <string name="fps_cursor_restore_center">Trung tâm màn hình</string>
     <string name="fps_cursor_restore_last">Vị trí cuối cùng</string>
     <string name="fps_cursor_restore_title">Vị trí hiện lại chuột</string>
+    <string name="fps_fire_sens_y">Độ nhạy Y khi bắn</string>
+    <string name="fps_fire_y_enable">Tăng nhạy Y khi bắn (Dual-State Y)</string>
+    <string name="fps_fire_y_hint">Dùng độ nhạy Y riêng và nới kháng nhạy Y khi giữ chuột trái bắn</string>
+    <string name="fps_idle_recenter">Tự về tâm khi dừng chuột</string>
+    <string name="fps_idle_recenter_hint">Tự đưa điểm chạm về tâm sau 120 ms dừng chuột (không chạy khi đang bắn)</string>
     <string name="fps_only_crosshair">Ẩn tâm ngắm ngoài FPS Look</string>
     <string name="fps_resistance_section">Kháng nhạy</string>
     <string name="fps_sens_section">Độ nhạy</string>
