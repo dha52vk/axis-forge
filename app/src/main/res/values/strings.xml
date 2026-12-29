@@ -177,6 +177,21 @@
     <string name="macro_syntax_help">Syntax ?</string>
     <string name="macro_tab_code">Code</string>
     <string name="macro_tab_visual">Visual</string>
+    <string name="macro_templates">Templates</string>
+    <string name="macro_templates_hint">Select a template, then tap Pick on each [hint] step to set coordinates</string>
+    <string name="macro_templates_title">Macro templates</string>
+    <string name="macro_tpl_hawk">Hawk sniper</string>
+    <string name="macro_tpl_m590">Spam M590</string>
+    <string name="macro_tpl_reset_mouse">Mouse reset</string>
+    <string name="macro_tpl_sniper_close">Close-range sniper</string>
+    <string name="macro_tpl_sniper_far">Long-range 2-sniper snap</string>
+    <string name="macro_tpl_spam_gloo">Spam gloo wall</string>
+    <string name="macro_ph_fire">fire button</string>
+    <string name="macro_ph_fire_left">left fire button</string>
+    <string name="macro_ph_gloo">gloo wall</string>
+    <string name="macro_ph_reload">reload</string>
+    <string name="macro_ph_scope">scope</string>
+    <string name="macro_ph_switch_gun">switch weapon</string>
     <string name="macro_hint">"One command per line:
 tap x y … [ms] — tap/hold points
 swipe x1 y1 x2 y2 … [ms] — swipe through points

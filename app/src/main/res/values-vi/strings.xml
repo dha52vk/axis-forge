@@ -164,6 +164,21 @@
     <string name="macro_syntax_help">Cú pháp ?</string>
     <string name="macro_tab_code">Dòng lệnh</string>
     <string name="macro_tab_visual">Giao diện</string>
+    <string name="macro_templates">Mẫu macro</string>
+    <string name="macro_templates_hint">Chọn mẫu, sau đó bấm Lấy ở từng ô [gợi ý] để gán tọa độ</string>
+    <string name="macro_templates_title">Macro mẫu</string>
+    <string name="macro_tpl_hawk">Tỉa Hawk</string>
+    <string name="macro_tpl_m590">Spam M590</string>
+    <string name="macro_tpl_reset_mouse">Reset chuột</string>
+    <string name="macro_tpl_sniper_close">Tỉa gần</string>
+    <string name="macro_tpl_sniper_far">Snap 2 tỉa bắn xa</string>
+    <string name="macro_tpl_spam_gloo">Spam keo</string>
+    <string name="macro_ph_fire">nút bắn</string>
+    <string name="macro_ph_fire_left">nút bắn bên trái</string>
+    <string name="macro_ph_gloo">đặt keo</string>
+    <string name="macro_ph_reload">nạp đạn</string>
+    <string name="macro_ph_scope">ống ngắm</string>
+    <string name="macro_ph_switch_gun">đổi súng</string>
     <string name="macro_hint">"Nhập nội dung macro…
 cú pháp:
 tap x y … [ms] — chạm/giữ điểm

@@ -9,7 +9,8 @@ sealed class MacroBlock {
         var x: Int = 540,
         var y: Int = 540,
         var durationMs: Int = 50,
-        val extraCoords: MutableList<Pair<Int, Int>> = mutableListOf()
+        val extraCoords: MutableList<Pair<Int, Int>> = mutableListOf(),
+        var hint: String? = null
     ) : MacroBlock()
 
     data class Swipe(
@@ -58,20 +59,28 @@ object MacroScriptCodec {
             val cmd = tokens.firstOrNull()?.lowercase().orEmpty()
             val block: MacroBlock = when (cmd) {
                 "tap" -> {
-                    val nums = tokens.drop(1).mapNotNull { it.toFloatOrNull() }
-                    if (nums.size < 2) {
-                        MacroBlock.Raw(trimmed)
+                    val rest = trimmed.substring(3).trim()
+                    val bracketMatch = Regex("""^\[([^\]]+)\](?:\s+(\d+))?$""").find(rest)
+                    if (bracketMatch != null) {
+                        val hintText = bracketMatch.groupValues[1].trim()
+                        val dur = bracketMatch.groupValues[2].toIntOrNull()?.coerceAtLeast(1) ?: 50
+                        MacroBlock.Tap(0, 0, dur, mutableListOf(), hintText)
                     } else {
-                        val hasDur = nums.size >= 3 && nums.size % 2 == 1
-                        val dur = if (hasDur) nums.last().toInt().coerceAtLeast(1) else 50
-                        val coordCount = if (hasDur) nums.size - 1 else nums.size
-                        val extra = mutableListOf<Pair<Int, Int>>()
-                        var i = 2
-                        while (i + 1 < coordCount) {
-                            extra.add(nums[i].toInt() to nums[i + 1].toInt())
-                            i += 2
+                        val nums = tokens.drop(1).mapNotNull { it.toFloatOrNull() }
+                        if (nums.size < 2) {
+                            MacroBlock.Raw(trimmed)
+                        } else {
+                            val hasDur = nums.size >= 3 && nums.size % 2 == 1
+                            val dur = if (hasDur) nums.last().toInt().coerceAtLeast(1) else 50
+                            val coordCount = if (hasDur) nums.size - 1 else nums.size
+                            val extra = mutableListOf<Pair<Int, Int>>()
+                            var i = 2
+                            while (i + 1 < coordCount) {
+                                extra.add(nums[i].toInt() to nums[i + 1].toInt())
+                                i += 2
+                            }
+                            MacroBlock.Tap(nums[0].toInt(), nums[1].toInt(), dur, extra, null)
                         }
-                        MacroBlock.Tap(nums[0].toInt(), nums[1].toInt(), dur, extra)
                     }
                 }
                 "swipe" -> {
@@ -144,8 +153,13 @@ object MacroScriptCodec {
             sb.append(
                 when (block) {
                     is MacroBlock.Tap -> buildString {
-                        append("tap ${block.x} ${block.y}")
-                        block.extraCoords.forEach { (ex, ey) -> append(" $ex $ey") }
+                        val h = block.hint?.trim()
+                        if (!h.isNullOrEmpty() && block.x == 0 && block.y == 0 && block.extraCoords.isEmpty()) {
+                            append("tap [$h]")
+                        } else {
+                            append("tap ${block.x} ${block.y}")
+                            block.extraCoords.forEach { (ex, ey) -> append(" $ex $ey") }
+                        }
                         if (block.durationMs != 50) append(" ${block.durationMs.coerceAtLeast(1)}")
                     }
                     is MacroBlock.Swipe -> buildString {
