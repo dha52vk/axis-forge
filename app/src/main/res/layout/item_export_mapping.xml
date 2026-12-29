@@ -11,16 +11,21 @@
     android:paddingStart="8dp"
     android:paddingEnd="8dp">
 
-    <TextView
-        android:id="@+id/exportMappingCheck"
-        android:layout_width="24dp"
-        android:layout_height="24dp"
-        android:background="@drawable/bg_export_mapping_check"
-        android:gravity="center"
-        android:includeFontPadding="false"
-        android:text="✓"
-        android:textColor="@color/vdm_on_accent"
-        android:textSize="13sp" />
+    <FrameLayout
+        android:id="@+id/exportMappingCheckBox"
+        android:layout_width="20dp"
+        android:layout_height="20dp"
+        android:background="@drawable/bg_export_mapping_check">
+
+        <ImageView
+            android:id="@+id/exportMappingCheck"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:padding="2dp"
+            android:src="@drawable/ic_af_check"
+            android:tint="@color/vdm_on_accent"
+            android:contentDescription="@null" />
+    </FrameLayout>
 
     <TextView
         android:id="@+id/exportMappingName"

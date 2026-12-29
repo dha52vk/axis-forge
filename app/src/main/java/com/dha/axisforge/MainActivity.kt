@@ -2274,17 +2274,18 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
             selected.add(slot)
             val row = layoutInflater.inflate(R.layout.item_export_mapping, list, false)
             val name = row.findViewById<TextView>(R.id.exportMappingName)
-            val check = row.findViewById<TextView>(R.id.exportMappingCheck)
+            val checkBox = row.findViewById<View>(R.id.exportMappingCheckBox)
+            val check = row.findViewById<ImageView>(R.id.exportMappingCheck)
             name.text = AppPreferences.getSlotName(this, pkg, slot)
-            check.text = "✓"
+            fun syncCheck() {
+                val isChecked = selected.contains(slot)
+                checkBox.isSelected = isChecked
+                check.visibility = if (isChecked) View.VISIBLE else View.GONE
+            }
+            syncCheck()
             row.setOnClickListener {
-                if (selected.contains(slot)) {
-                    selected.remove(slot)
-                    check.text = ""
-                } else {
-                    selected.add(slot)
-                    check.text = "✓"
-                }
+                if (selected.contains(slot)) selected.remove(slot) else selected.add(slot)
+                syncCheck()
             }
             list.addView(row)
         }
@@ -2318,14 +2319,17 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
             val row = layoutInflater.inflate(R.layout.item_export_mapping, list, false)
             val slotName = obj.optString("slot_name", "").trim().ifEmpty { "mapping" }.take(16)
             row.findViewById<TextView>(R.id.exportMappingName).text = "${idx + 1}. $slotName"
-            val check = row.findViewById<TextView>(R.id.exportMappingCheck)
-            check.text = "✓"
+            val checkBox = row.findViewById<View>(R.id.exportMappingCheckBox)
+            val check = row.findViewById<ImageView>(R.id.exportMappingCheck)
+            fun syncCheck() {
+                val isChecked = selected.contains(idx)
+                checkBox.isSelected = isChecked
+                check.visibility = if (isChecked) View.VISIBLE else View.GONE
+            }
+            syncCheck()
             row.setOnClickListener {
-                if (selected.contains(idx)) {
-                    selected.remove(idx); check.text = ""
-                } else {
-                    selected.add(idx); check.text = "✓"
-                }
+                if (selected.contains(idx)) selected.remove(idx) else selected.add(idx)
+                syncCheck()
             }
             list.addView(row)
         }
