@@ -255,7 +255,16 @@ Default [ms]: 50"</string>
     <string name="orientation_title">Screen orientation</string>
     <string name="overlay_blocked">Cannot display the overlay. Please allow display pop-up windows while running in background for this app.</string>
     <string name="overlay_opacity">Overlay opacity</string>
+    <string name="overlay_settings_tab_hud">Display</string>
+    <string name="overlay_settings_tab_input">Input</string>
+    <string name="overlay_settings_tab_mouse">Mouse</string>
     <string name="overlay_size">Overlay size</string>
+    <string name="widget_action_mode">Action mode</string>
+    <string name="widget_confirm_delete">Delete?</string>
+    <string name="widget_direction_keys">Direction keys</string>
+    <string name="widget_key_binding">Key binding</string>
+    <string name="widget_rate_label">Click rate (1–100/s)</string>
+    <string name="widget_size_label">Widget size</string>
     <string name="permission_battery">Battery</string>
     <string name="permission_battery_desc">Prevent Android system from stopping the keymapper during gaming</string>
     <string name="permission_dialog_subtitle">Required permissions are needed to launch. Optional permissions ensure stability</string>

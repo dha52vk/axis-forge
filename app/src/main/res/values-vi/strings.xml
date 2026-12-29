@@ -238,7 +238,16 @@ onrelease — các dòng sau chạy khi nhả"</string>
     <string name="orientation_title">Hướng màn hình</string>
     <string name="overlay_blocked">Không hiển thị được lớp phủ. Hãy bật \"hiển thị cửa sổ bật lên khi chạy nền\" cho ứng dụng này.</string>
     <string name="overlay_opacity">Độ mờ lớp phủ</string>
+    <string name="overlay_settings_tab_hud">Hiển thị</string>
+    <string name="overlay_settings_tab_input">Điều khiển</string>
+    <string name="overlay_settings_tab_mouse">Chuột</string>
     <string name="overlay_size">Kích thước lớp phủ</string>
+    <string name="widget_action_mode">Kiểu bấm</string>
+    <string name="widget_confirm_delete">Xóa?</string>
+    <string name="widget_direction_keys">Phím di chuyển</string>
+    <string name="widget_key_binding">Gán phím</string>
+    <string name="widget_rate_label">Tốc độ nhấn (1–100/giây)</string>
+    <string name="widget_size_label">Kích thước nút</string>
     <string name="permission_battery">Pin</string>
     <string name="permission_battery_desc">Tránh hệ thống tắt dịch vụ map phím khi đang chơi game</string>
     <string name="permission_dialog_subtitle">Cần cấp các quyền bắt buộc để khởi chạy. Quyền không bắt buộc giúp app ổn định</string>
