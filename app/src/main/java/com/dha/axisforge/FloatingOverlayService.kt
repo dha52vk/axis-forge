@@ -2476,32 +2476,174 @@ class FloatingOverlayService : Service() {
         showManagedDialog(dlg)
     }
 
+    /**
+     * Safe 2-tap delete control placed in widget dialog headers (away from Save/Cancel).
+     * First tap arms a 3-second danger confirmation state ("Delete?" / "Xóa?"); second tap deletes.
+     */
+    private fun makeSafeHeaderDeleteButton(
+        ctx: Context,
+        loc: Context,
+        onConfirmedDelete: () -> Unit
+    ): View {
+        val mediumType = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        var armed = false
+        val container = FrameLayout(ctx).apply {
+            isClickable = true
+            isFocusable = true
+            contentDescription = loc.getString(R.string.remove)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                dp(32)
+            ).apply { marginStart = dp(8) }
+        }
+        val icon = ImageView(ctx).apply {
+            setImageResource(R.drawable.ic_af_trash)
+            setColorFilter(TEXT_MUTED)
+            setPadding(dp(7), dp(7), dp(7), dp(7))
+            layoutParams = FrameLayout.LayoutParams(dp(32), dp(32), Gravity.CENTER)
+        }
+        val confirmTv = TextView(ctx).apply {
+            text = loc.getString(R.string.widget_confirm_delete)
+            setTextColor(ACCENT_DANGER)
+            textSize = 12f
+            typeface = mediumType
+            gravity = Gravity.CENTER
+            background = makeCardBg(0x26D95C48.toInt(), 0, ACCENT_DANGER, 1)
+            setPadding(dp(10), 0, dp(10), 0)
+            visibility = View.GONE
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                dp(32),
+                Gravity.CENTER
+            )
+        }
+        container.addView(icon)
+        container.addView(confirmTv)
+
+        val resetRunnable = Runnable {
+            armed = false
+            icon.visibility = View.VISIBLE
+            confirmTv.visibility = View.GONE
+        }
+        container.setOnClickListener {
+            if (!armed) {
+                armed = true
+                icon.visibility = View.GONE
+                confirmTv.visibility = View.VISIBLE
+                mainHandler.removeCallbacks(resetRunnable)
+                mainHandler.postDelayed(resetRunnable, 3000L)
+            } else {
+                mainHandler.removeCallbacks(resetRunnable)
+                onConfirmedDelete()
+            }
+        }
+        return container
+    }
+
     private fun showMappedKeyDialog(pos: KeyPositionManager.KeyPosition, idx: Int) {
         val ctx = dialogContext()
+        val loc = localizedContext()
+        val mediumType = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         var chosenKey = pos.key
         var chosenSize = resolveWidgetSizePx(pos, dp(52)).coerceIn(dp(28), 300)
-        val layout = LinearLayout(ctx).apply {
+        var selectedActionType = pos.actionType.coerceIn(0, 3)
+
+        val root = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = makeCardBg(BG_SURFACE, 0, STROKE_SUBTLE, 1)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
         }
-        val btnKey = makePillButton(ctx, "Key: ${EvdevKeyMapper.toShortLabel(chosenKey)}", BG_ELEVATED, heightDp = 44) {
-            showKeyCaptureDialog("Bind key") { k ->
-                chosenKey = k
-                (layout.getChildAt(1) as? Button)?.text = "Key: ${EvdevKeyMapper.toShortLabel(k)}"
-            }
-        }.apply {
+        val dlg = AlertDialog.Builder(ctx).setView(root).create()
+        dlg.window?.setBackgroundDrawableResource(android.R.color.transparent)
+
+        // Borderless header + safe 2-tap Delete + Close + 1dp hairline
+        val header = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(8))
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44))
         }
-        var selectedActionType = pos.actionType.coerceIn(0, 3)
+        header.addView(TextView(ctx).apply {
+            text = loc.getString(R.string.menu_tap)
+            setTextColor(TEXT_PRIMARY)
+            textSize = 16f
+            typeface = mediumType
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        header.addView(makeSafeHeaderDeleteButton(ctx, loc) {
+            if (idx in positions.indices) positions.removeAt(idx)
+            selectedWidgetTag = null
+            dlg.dismiss()
+            rebuildEditorViews()
+        })
+        header.addView(ImageView(ctx).apply {
+            setImageResource(R.drawable.ic_af_close)
+            setColorFilter(TEXT_MUTED)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            contentDescription = loc.getString(R.string.close)
+            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginStart = dp(4) }
+            setOnClickListener { dlg.dismiss() }
+        })
+        root.addView(header)
+        root.addView(View(ctx).apply {
+            setBackgroundColor(STROKE_SUBTLE)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1))
+                .apply { bottomMargin = dp(12) }
+        })
+
+        // Key binding row
+        val keyRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40))
+                .apply { bottomMargin = dp(10) }
+        }
+        keyRow.addView(TextView(ctx).apply {
+            text = loc.getString(R.string.widget_key_binding)
+            setTextColor(TEXT_PRIMARY)
+            textSize = 13f
+            typeface = mediumType
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        val keyCap = TextView(ctx).apply {
+            text = EvdevKeyMapper.toShortLabel(chosenKey)
+            setTextColor(ACCENT_PRIMARY)
+            textSize = 12f
+            typeface = Typeface.MONOSPACE
+            fontFeatureSettings = "tnum"
+            gravity = Gravity.CENTER
+            minWidth = dp(84)
+            background = makeCardBg(BG_ELEVATED, 0, STROKE_SUBTLE, 1)
+            setPadding(dp(12), 0, dp(12), 0)
+            isClickable = true
+            isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(36))
+            setOnClickListener {
+                showKeyCaptureDialog(loc.getString(R.string.widget_key_binding)) { k ->
+                    chosenKey = k
+                    text = EvdevKeyMapper.toShortLabel(k)
+                }
+            }
+        }
+        keyRow.addView(keyCap)
+        root.addView(keyRow)
+
+        // Action mode segmented bar
+        root.addView(TextView(ctx).apply {
+            text = loc.getString(R.string.widget_action_mode)
+            setTextColor(TEXT_MUTED)
+            textSize = 12f
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { bottomMargin = dp(4) }
+        })
         val modeStrip = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             background = makeCardBg(BG_ELEVATED, 0, STROKE_SUBTLE, 1)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(36))
-                .apply { topMargin = dp(4); bottomMargin = dp(4) }
+                .apply { bottomMargin = dp(12) }
         }
         val modeLabels = listOf("Tap", "Hold", "Swipe", "Toggle")
         val modeBtns = mutableListOf<TextView>()
-        val modeMedium = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         fun refreshModes() {
             modeBtns.forEachIndexed { i, tv ->
                 val active = i == selectedActionType
@@ -2509,8 +2651,8 @@ class FloatingOverlayService : Service() {
                 tv.background = if (active) makeCardBg(0x26D9923B.toInt(), 0, ACCENT_FORGE, 1) else null
             }
         }
-        modeLabels.forEachIndexed { idx, label ->
-            if (idx > 0) {
+        modeLabels.forEachIndexed { mIdx, label ->
+            if (mIdx > 0) {
                 modeStrip.addView(View(ctx).apply {
                     setBackgroundColor(STROKE_SUBTLE)
                     layoutParams = LinearLayout.LayoutParams(dp(1), LinearLayout.LayoutParams.MATCH_PARENT)
@@ -2519,13 +2661,13 @@ class FloatingOverlayService : Service() {
             val tv = TextView(ctx).apply {
                 text = label
                 textSize = 12f
-                typeface = modeMedium
+                typeface = mediumType
                 gravity = Gravity.CENTER
                 isClickable = true
                 isFocusable = true
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
                 setOnClickListener {
-                    selectedActionType = idx
+                    selectedActionType = mIdx
                     refreshModes()
                 }
             }
@@ -2533,53 +2675,70 @@ class FloatingOverlayService : Service() {
             modeStrip.addView(tv)
         }
         refreshModes()
-        val sizeLabel = TextView(ctx).apply {
-            text = getString(R.string.size_format, chosenSize)
-            setTextColor(Color.WHITE)
-            setPadding(0, dp(4), 0, dp(2))
+        root.addView(modeStrip)
+
+        // Size slider row
+        val sizeValTv = TextView(ctx).apply {
+            text = "${chosenSize}px"
+            setTextColor(ACCENT_PRIMARY)
+            textSize = 12f
+            typeface = Typeface.MONOSPACE
+            fontFeatureSettings = "tnum"
         }
-        val seekSize = SeekBar(ctx).apply {
+        root.addView(LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(TextView(ctx).apply {
+                text = loc.getString(R.string.widget_size_label)
+                setTextColor(TEXT_PRIMARY)
+                textSize = 13f
+                typeface = mediumType
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            addView(sizeValTv)
+        })
+        root.addView(SeekBar(ctx).apply {
             max = (300 - dp(28)).coerceAtLeast(1)
             progress = (chosenSize - dp(28)).coerceIn(0, max)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
                     chosenSize = dp(28) + p
-                    sizeLabel.text = getString(R.string.size_format, chosenSize)
+                    sizeValTv.text = "${chosenSize}px"
                 }
                 override fun onStartTrackingTouch(sb: SeekBar?) = Unit
                 override fun onStopTrackingTouch(sb: SeekBar?) = Unit
             })
+        })
+
+        // Footer: Cancel | Save
+        val footer = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = dp(12) }
         }
-        layout.addView(makeSectionHeader(ctx, "Key Binding"))
-        layout.addView(btnKey)
-        layout.addView(makeSectionHeader(ctx, "Action Mode"))
-        layout.addView(modeStrip)
-        layout.addView(makeSectionHeader(ctx, "Widget Size"))
-        layout.addView(sizeLabel)
-        layout.addView(seekSize)
-        val dlg = AlertDialog.Builder(ctx)
-            .setTitle("Key: ${EvdevKeyMapper.toShortLabel(pos.key)}")
-            .setView(layout)
-            .setPositiveButton(R.string.save) { _, _ ->
-                pos.key = chosenKey
-                pos.size = 0
-                pos.sizeRatio = chosenSize.toFloat() / screenWidth.coerceAtLeast(1)
-                pos.actionType = selectedActionType
-                if (pos.actionType == 2 && (pos.swipeEndX < 0f || pos.swipeEndY < 0f)) {
-                    val rx = AppPreferences.coordToRatioX(pos.x)
-                    val ry = AppPreferences.coordToRatioY(pos.y)
-                    pos.swipeEndX = AppPreferences.ratioToPercent((rx + 0.14f).coerceAtMost(0.95f))
-                    pos.swipeEndY = AppPreferences.ratioToPercent(ry)
-                }
-                rebuildEditorViews()
+        footer.addView(makePillButton(ctx, loc.getString(R.string.cancel), BG_SECONDARY, heightDp = 40, radiusDp = 0) {
+            dlg.dismiss()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(4) }
+        })
+        footer.addView(makePillButton(ctx, loc.getString(R.string.save), ACCENT_PRIMARY, heightDp = 40, radiusDp = 0) {
+            pos.key = chosenKey
+            pos.size = 0
+            pos.sizeRatio = chosenSize.toFloat() / screenWidth.coerceAtLeast(1)
+            pos.actionType = selectedActionType
+            if (pos.actionType == 2 && (pos.swipeEndX < 0f || pos.swipeEndY < 0f)) {
+                val rx = AppPreferences.coordToRatioX(pos.x)
+                val ry = AppPreferences.coordToRatioY(pos.y)
+                pos.swipeEndX = AppPreferences.ratioToPercent((rx + 0.14f).coerceAtMost(0.95f))
+                pos.swipeEndY = AppPreferences.ratioToPercent(ry)
             }
-            .setNeutralButton(R.string.remove) { _, _ ->
-                if (idx in positions.indices) positions.removeAt(idx)
-                selectedWidgetTag = null
-                rebuildEditorViews()
-            }
-            .setNegativeButton(R.string.cancel, null)
-            .create()
+            dlg.dismiss()
+            rebuildEditorViews()
+        }.apply {
+            setTextColor(ACCENT_INK)
+            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4) }
+        })
+        root.addView(footer)
         showManagedDialog(dlg)
     }
 
@@ -2837,12 +2996,18 @@ class FloatingOverlayService : Service() {
                 layoutParams = LinearLayout.LayoutParams(0, dp(32), 1f)
             }
         )
+        header.addView(makeSafeHeaderDeleteButton(ctx, loc) {
+            positions.remove(pos)
+            selectedWidgetTag = null
+            dlg.dismiss()
+            rebuildEditorViews()
+        })
         header.addView(ImageView(ctx).apply {
             setImageResource(R.drawable.ic_af_close)
             setColorFilter(TEXT_MUTED)
             setPadding(dp(8), dp(8), dp(8), dp(8))
             contentDescription = loc.getString(R.string.close)
-            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginStart = dp(8) }
+            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginStart = dp(4) }
             setOnClickListener { dlg.dismiss() }
         })
         root.addView(header)
@@ -3308,19 +3473,10 @@ class FloatingOverlayService : Service() {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
                 .apply { topMargin = dp(8) }
         }
-        footer.addView(makePillButton(ctx, loc.getString(R.string.remove), BG_ELEVATED, heightDp = 40, radiusDp = 0, strokeColor = ACCENT_DANGER) {
-            positions.remove(pos)
-            selectedWidgetTag = null
-            dlg.dismiss()
-            rebuildEditorViews()
-        }.apply {
-            setTextColor(ACCENT_DANGER)
-            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(4) }
-        })
         footer.addView(makePillButton(ctx, loc.getString(R.string.cancel), BG_SECONDARY, heightDp = 40, radiusDp = 0) {
             dlg.dismiss()
         }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4); marginEnd = dp(4) }
+            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(4) }
         })
         footer.addView(makePillButton(ctx, loc.getString(R.string.save), ACCENT_PRIMARY, heightDp = 40, radiusDp = 0) {
             pos.size = 0
@@ -3379,157 +3535,335 @@ class FloatingOverlayService : Service() {
 
     private fun showJoystickConfigDialog(pos: KeyPositionManager.KeyPosition) {
         val ctx = dialogContext()
+        val loc = localizedContext()
         val kp = AppPreferences.keyPositionsPrefs(this)
+        val mediumType = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         var kUp = kp.getString(KeyPositionManager.joyKeyUp(targetPackage, activeSlot), "KEY_W") ?: "KEY_W"
         var kDown = kp.getString(KeyPositionManager.joyKeyDown(targetPackage, activeSlot), "KEY_S") ?: "KEY_S"
         var kLeft = kp.getString(KeyPositionManager.joyKeyLeft(targetPackage, activeSlot), "KEY_A") ?: "KEY_A"
         var kRight = kp.getString(KeyPositionManager.joyKeyRight(targetPackage, activeSlot), "KEY_D") ?: "KEY_D"
         var chosenSize = resolveWidgetSizePx(pos, dp(130)).coerceIn(dp(60), 500)
 
-        val scroll = ScrollView(ctx)
-        val layout = LinearLayout(ctx).apply {
+        val root = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = makeCardBg(BG_SURFACE, 0, STROKE_SUBTLE, 1)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
         }
+        val dlg = AlertDialog.Builder(ctx).setView(root).create()
+        dlg.window?.setBackgroundDrawableResource(android.R.color.transparent)
+
+        val header = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(8))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44))
+        }
+        header.addView(TextView(ctx).apply {
+            text = loc.getString(R.string.menu_wasd)
+            setTextColor(TEXT_PRIMARY)
+            textSize = 16f
+            typeface = mediumType
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        header.addView(makeSafeHeaderDeleteButton(ctx, loc) {
+            positions.remove(pos)
+            selectedWidgetTag = null
+            dlg.dismiss()
+            rebuildEditorViews()
+        })
+        header.addView(ImageView(ctx).apply {
+            setImageResource(R.drawable.ic_af_close)
+            setColorFilter(TEXT_MUTED)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            contentDescription = loc.getString(R.string.close)
+            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginStart = dp(4) }
+            setOnClickListener { dlg.dismiss() }
+        })
+        root.addView(header)
+        root.addView(View(ctx).apply {
+            setBackgroundColor(STROKE_SUBTLE)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1))
+                .apply { bottomMargin = dp(8) }
+        })
+
+        val body = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(TextView(ctx).apply {
+            text = loc.getString(R.string.widget_direction_keys)
+            setTextColor(TEXT_MUTED)
+            textSize = 12f
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { bottomMargin = dp(6) }
+        })
         val dirGrid = GridLayout(ctx).apply {
             columnCount = 2
             useDefaultMargins = false
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { bottomMargin = dp(10) }
         }
         val gap = dp(8)
         fun addKeyBtn(dirRes: Int, initial: String, row: Int, col: Int, onSet: (String) -> Unit) {
-            val btn = makePillButton(
-                ctx,
-                getString(R.string.wasd_key_label, getString(dirRes), EvdevKeyMapper.toShortLabel(initial)),
-                BG_ELEVATED,
-                heightDp = 44
-            ) {}
-            btn.setOnClickListener {
-                showKeyCaptureDialog(getString(dirRes)) { k ->
+            val tv = TextView(ctx).apply {
+                text = loc.getString(R.string.wasd_key_label, loc.getString(dirRes), EvdevKeyMapper.toShortLabel(initial))
+                setTextColor(ACCENT_PRIMARY)
+                textSize = 12f
+                typeface = Typeface.MONOSPACE
+                fontFeatureSettings = "tnum"
+                gravity = Gravity.CENTER
+                background = makeCardBg(BG_ELEVATED, 0, STROKE_SUBTLE, 1)
+                isClickable = true
+                isFocusable = true
+            }
+            tv.setOnClickListener {
+                showKeyCaptureDialog(loc.getString(dirRes)) { k ->
                     onSet(k)
-                    btn.text = getString(R.string.wasd_key_label, getString(dirRes), EvdevKeyMapper.toShortLabel(k))
+                    tv.text = loc.getString(R.string.wasd_key_label, loc.getString(dirRes), EvdevKeyMapper.toShortLabel(k))
                 }
             }
-            btn.layoutParams = GridLayout.LayoutParams(
+            tv.layoutParams = GridLayout.LayoutParams(
                 GridLayout.spec(row),
                 GridLayout.spec(col, 1f)
             ).apply {
                 width = 0
-                height = dp(44)
+                height = dp(36)
                 setMargins(if (col == 0) 0 else gap / 2, if (row == 0) 0 else gap, if (col == 1) 0 else gap / 2, 0)
             }
-            dirGrid.addView(btn)
+            dirGrid.addView(tv)
         }
         addKeyBtn(R.string.wasd_dir_up, kUp, 0, 0) { kUp = it }
         addKeyBtn(R.string.wasd_dir_down, kDown, 0, 1) { kDown = it }
         addKeyBtn(R.string.wasd_dir_left, kLeft, 1, 0) { kLeft = it }
         addKeyBtn(R.string.wasd_dir_right, kRight, 1, 1) { kRight = it }
+        body.addView(dirGrid)
 
-        val sizeLabel = TextView(ctx).apply {
-            text = getString(R.string.size_format, chosenSize)
-            setTextColor(Color.WHITE)
-            setPadding(0, dp(4), 0, dp(2))
+        val sizeValTv = TextView(ctx).apply {
+            text = "${chosenSize}px"
+            setTextColor(ACCENT_PRIMARY)
+            textSize = 12f
+            typeface = Typeface.MONOSPACE
+            fontFeatureSettings = "tnum"
         }
-        val seekSize = SeekBar(ctx).apply {
+        body.addView(LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(TextView(ctx).apply {
+                text = loc.getString(R.string.widget_size_label)
+                setTextColor(TEXT_PRIMARY)
+                textSize = 13f
+                typeface = mediumType
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            addView(sizeValTv)
+        })
+        body.addView(SeekBar(ctx).apply {
             max = (500 - dp(60)).coerceAtLeast(1)
             progress = (chosenSize - dp(60)).coerceIn(0, max)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
                     chosenSize = dp(60) + p
-                    sizeLabel.text = getString(R.string.size_format, chosenSize)
+                    sizeValTv.text = "${chosenSize}px"
                 }
                 override fun onStartTrackingTouch(sb: SeekBar?) = Unit
                 override fun onStopTrackingTouch(sb: SeekBar?) = Unit
             })
-        }
+        })
 
         val etDelay = makeStyledInput(
             ctx,
             kp.getInt(KeyPositionManager.joyDelayKey(targetPackage, activeSlot), 10).toString(),
-            getString(R.string.joystick_smoothness),
+            "10",
             InputType.TYPE_CLASS_NUMBER
-        )
+        ).apply {
+            typeface = Typeface.MONOSPACE
+            fontFeatureSettings = "tnum"
+            layoutParams = LinearLayout.LayoutParams(dp(84), dp(36))
+        }
+        body.addView(LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44))
+                .apply { topMargin = dp(4) }
+            addView(TextView(ctx).apply {
+                text = loc.getString(R.string.joystick_smoothness)
+                setTextColor(TEXT_PRIMARY)
+                textSize = 13f
+                typeface = mediumType
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            addView(etDelay)
+        })
         val cbOpp = makeDarkroomToggleRow(
             ctx,
-            getString(R.string.joystick_opposite_cancel),
+            loc.getString(R.string.joystick_opposite_cancel),
             kp.getBoolean(KeyPositionManager.joyOppositeCancellationKey(targetPackage, activeSlot), false)
         )
-        layout.addView(makeSectionHeader(ctx, "Direction Keys"))
-        layout.addView(dirGrid)
-        layout.addView(makeSectionHeader(ctx, "Widget Size"))
-        layout.addView(sizeLabel); layout.addView(seekSize)
-        layout.addView(makeSectionHeader(ctx, "Behavior"))
-        layout.addView(TextView(ctx).apply { setText(R.string.joystick_smoothness); textSize = 11.5f; setTextColor(TEXT_MUTED) })
-        layout.addView(etDelay); layout.addView(cbOpp.view)
-        scroll.addView(layout)
+        body.addView(cbOpp.view)
 
-        val dlg = AlertDialog.Builder(ctx)
-            .setTitle(R.string.menu_wasd)
-            .setView(scroll)
-            .setPositiveButton(R.string.save) { _, _ ->
-                pos.size = 0
-                pos.sizeRatio = chosenSize.toFloat() / screenWidth.coerceAtLeast(1)
-                kp.edit()
-                    .putString(KeyPositionManager.joyKeyUp(targetPackage, activeSlot), kUp)
-                    .putString(KeyPositionManager.joyKeyDown(targetPackage, activeSlot), kDown)
-                    .putString(KeyPositionManager.joyKeyLeft(targetPackage, activeSlot), kLeft)
-                    .putString(KeyPositionManager.joyKeyRight(targetPackage, activeSlot), kRight)
-                    .putInt(KeyPositionManager.joyDelayKey(targetPackage, activeSlot), (etDelay.text.toString().toIntOrNull() ?: 10).coerceIn(0, 100))
-                    .putBoolean(KeyPositionManager.joyOppositeCancellationKey(targetPackage, activeSlot), cbOpp.isChecked)
-                    .apply()
-                pushProfileToEngine()
-                rebuildEditorViews()
-            }
-            .setNeutralButton(R.string.remove) { _, _ ->
-                positions.remove(pos)
-                selectedWidgetTag = null
-                rebuildEditorViews()
-            }
-            .setNegativeButton(R.string.cancel, null)
-            .create()
+        val scroll = ScrollView(ctx).apply {
+            isVerticalScrollBarEnabled = false
+            addView(body)
+        }
+        root.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        val footer = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = dp(12) }
+        }
+        footer.addView(makePillButton(ctx, loc.getString(R.string.cancel), BG_SECONDARY, heightDp = 40, radiusDp = 0) {
+            dlg.dismiss()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(4) }
+        })
+        footer.addView(makePillButton(ctx, loc.getString(R.string.save), ACCENT_PRIMARY, heightDp = 40, radiusDp = 0) {
+            pos.size = 0
+            pos.sizeRatio = chosenSize.toFloat() / screenWidth.coerceAtLeast(1)
+            kp.edit()
+                .putString(KeyPositionManager.joyKeyUp(targetPackage, activeSlot), kUp)
+                .putString(KeyPositionManager.joyKeyDown(targetPackage, activeSlot), kDown)
+                .putString(KeyPositionManager.joyKeyLeft(targetPackage, activeSlot), kLeft)
+                .putString(KeyPositionManager.joyKeyRight(targetPackage, activeSlot), kRight)
+                .putInt(KeyPositionManager.joyDelayKey(targetPackage, activeSlot), (etDelay.text.toString().toIntOrNull() ?: 10).coerceIn(0, 100))
+                .putBoolean(KeyPositionManager.joyOppositeCancellationKey(targetPackage, activeSlot), cbOpp.isChecked)
+                .apply()
+            pushProfileToEngine()
+            dlg.dismiss()
+            rebuildEditorViews()
+        }.apply {
+            setTextColor(ACCENT_INK)
+            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4) }
+        })
+        root.addView(footer)
         showManagedDialog(dlg)
     }
 
     private fun showAutoTapDialog(entry: KeyPositionManager.AutoTapEntry, idx: Int) {
         val ctx = dialogContext()
-        val layout = LinearLayout(ctx).apply {
+        val loc = localizedContext()
+        val mediumType = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        var chosenKey = entry.key
+
+        val root = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = makeCardBg(BG_SURFACE, 0, STROKE_SUBTLE, 1)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
         }
-        val etRate = makeStyledInput(ctx, entry.rate.toString(), "Rate (clicks/s)", InputType.TYPE_CLASS_NUMBER)
-        val cbCursor = makeDarkroomToggleRow(ctx, getString(R.string.click_position_mode), entry.clickAtCursor)
-        val btnKey = makePillButton(ctx, "Key: ${EvdevKeyMapper.toShortLabel(entry.key)}", BG_ELEVATED, heightDp = 44) {}
-        btnKey.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44))
-        btnKey.setOnClickListener {
-            showKeyCaptureDialog("Auto tap key") { k ->
-                entry.key = k
-                btnKey.text = "Key: ${EvdevKeyMapper.toShortLabel(k)}"
-            }
+        val dlg = AlertDialog.Builder(ctx).setView(root).create()
+        dlg.window?.setBackgroundDrawableResource(android.R.color.transparent)
+
+        val header = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(8))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44))
         }
-        layout.addView(makeSectionHeader(ctx, "Key Binding"))
-        layout.addView(btnKey)
-        layout.addView(makeSectionHeader(ctx, "Click Rate"))
-        layout.addView(TextView(ctx).apply { text = "Rate (1–100 clicks/s)"; textSize = 11.5f; setTextColor(TEXT_MUTED) })
-        layout.addView(etRate)
-        layout.addView(cbCursor.view)
-        val dlg = AlertDialog.Builder(ctx)
-            .setTitle(R.string.menu_auto_tap)
-            .setView(layout)
-            .setPositiveButton(R.string.save) { _, _ ->
-                entry.rate = (etRate.text.toString().toIntOrNull() ?: 10).coerceIn(1, 100)
-                entry.clickAtCursor = cbCursor.isChecked
-                rebuildEditorViews()
-            }
-            .setNeutralButton(R.string.remove) { _, _ ->
-                if (idx in autoTaps.indices) autoTaps.removeAt(idx)
-                selectedWidgetTag = null
-                rebuildEditorViews()
-            }
-            .setNegativeButton(R.string.cancel, null)
-            .create()
+        header.addView(TextView(ctx).apply {
+            text = loc.getString(R.string.menu_auto_tap)
+            setTextColor(TEXT_PRIMARY)
+            textSize = 16f
+            typeface = mediumType
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        header.addView(makeSafeHeaderDeleteButton(ctx, loc) {
+            if (idx in autoTaps.indices) autoTaps.removeAt(idx)
+            selectedWidgetTag = null
+            dlg.dismiss()
+            rebuildEditorViews()
+        })
+        header.addView(ImageView(ctx).apply {
+            setImageResource(R.drawable.ic_af_close)
+            setColorFilter(TEXT_MUTED)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            contentDescription = loc.getString(R.string.close)
+            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginStart = dp(4) }
+            setOnClickListener { dlg.dismiss() }
+        })
+        root.addView(header)
+        root.addView(View(ctx).apply {
+            setBackgroundColor(STROKE_SUBTLE)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1))
+                .apply { bottomMargin = dp(12) }
+        })
+
+        // Key row
+        root.addView(LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40))
+                .apply { bottomMargin = dp(8) }
+            addView(TextView(ctx).apply {
+                text = loc.getString(R.string.widget_key_binding)
+                setTextColor(TEXT_PRIMARY)
+                textSize = 13f
+                typeface = mediumType
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            addView(TextView(ctx).apply {
+                text = EvdevKeyMapper.toShortLabel(chosenKey)
+                setTextColor(ACCENT_PRIMARY)
+                textSize = 12f
+                typeface = Typeface.MONOSPACE
+                fontFeatureSettings = "tnum"
+                gravity = Gravity.CENTER
+                minWidth = dp(84)
+                background = makeCardBg(BG_ELEVATED, 0, STROKE_SUBTLE, 1)
+                setPadding(dp(12), 0, dp(12), 0)
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(36))
+                setOnClickListener {
+                    showKeyCaptureDialog(loc.getString(R.string.menu_auto_tap)) { k ->
+                        chosenKey = k
+                        text = EvdevKeyMapper.toShortLabel(k)
+                    }
+                }
+            })
+        })
+
+        // Rate row
+        val etRate = makeStyledInput(ctx, entry.rate.toString(), "10", InputType.TYPE_CLASS_NUMBER).apply {
+            typeface = Typeface.MONOSPACE
+            fontFeatureSettings = "tnum"
+            layoutParams = LinearLayout.LayoutParams(dp(84), dp(36))
+        }
+        root.addView(LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44))
+                .apply { bottomMargin = dp(4) }
+            addView(TextView(ctx).apply {
+                text = loc.getString(R.string.widget_rate_label)
+                setTextColor(TEXT_PRIMARY)
+                textSize = 13f
+                typeface = mediumType
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            addView(etRate)
+        })
+
+        val cbCursor = makeDarkroomToggleRow(ctx, loc.getString(R.string.click_position_mode), entry.clickAtCursor)
+        root.addView(cbCursor.view)
+
+        val footer = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = dp(12) }
+        }
+        footer.addView(makePillButton(ctx, loc.getString(R.string.cancel), BG_SECONDARY, heightDp = 40, radiusDp = 0) {
+            dlg.dismiss()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(4) }
+        })
+        footer.addView(makePillButton(ctx, loc.getString(R.string.save), ACCENT_PRIMARY, heightDp = 40, radiusDp = 0) {
+            entry.key = chosenKey
+            entry.rate = (etRate.text.toString().toIntOrNull() ?: 10).coerceIn(1, 100)
+            entry.clickAtCursor = cbCursor.isChecked
+            dlg.dismiss()
+            rebuildEditorViews()
+        }.apply {
+            setTextColor(ACCENT_INK)
+            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4) }
+        })
+        root.addView(footer)
         showManagedDialog(dlg)
     }
 
@@ -3660,12 +3994,18 @@ class FloatingOverlayService : Service() {
                 .apply { marginEnd = dp(12) }
         })
         header.addView(tabBar)
+        header.addView(makeSafeHeaderDeleteButton(ctx, loc) {
+            if (idx in macros.indices) macros.removeAt(idx)
+            selectedWidgetTag = null
+            dlg.dismiss()
+            rebuildEditorViews()
+        })
         header.addView(ImageView(ctx).apply {
             setImageResource(R.drawable.ic_af_close)
             setColorFilter(TEXT_MUTED)
             setPadding(dp(8), dp(8), dp(8), dp(8))
             contentDescription = loc.getString(R.string.close)
-            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginStart = dp(8) }
+            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginStart = dp(4) }
             setOnClickListener { dlg.dismiss() }
         })
         root.addView(header)
@@ -4516,25 +4856,16 @@ class FloatingOverlayService : Service() {
         }
         root.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        // Footer actions: Remove (danger outline) | Cancel (secondary) | Save (sole primary CTA)
+        // Footer actions: Cancel (secondary) | Save (sole primary CTA)
         val footer = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
                 .apply { topMargin = dp(12) }
         }
-        footer.addView(makePillButton(ctx, loc.getString(R.string.remove), BG_ELEVATED, heightDp = 40, radiusDp = 0, strokeColor = ACCENT_DANGER) {
-            if (idx in macros.indices) macros.removeAt(idx)
-            selectedWidgetTag = null
-            dlg.dismiss()
-            rebuildEditorViews()
-        }.apply {
-            setTextColor(ACCENT_DANGER)
-            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(4) }
-        })
         footer.addView(makePillButton(ctx, loc.getString(R.string.cancel), BG_SECONDARY, heightDp = 40, radiusDp = 0) {
             dlg.dismiss()
         }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4); marginEnd = dp(4) }
+            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(4) }
         })
         footer.addView(makePillButton(ctx, loc.getString(R.string.save), ACCENT_PRIMARY, heightDp = 40, radiusDp = 0) {
             entry.key = chosenKey
@@ -4543,7 +4874,7 @@ class FloatingOverlayService : Service() {
             rebuildEditorViews()
         }.apply {
             setTextColor(ACCENT_INK)
-            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1.2f).apply { marginStart = dp(4) }
+            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4) }
         })
         root.addView(footer)
 
@@ -4676,33 +5007,122 @@ class FloatingOverlayService : Service() {
         onDelete: () -> Unit
     ) {
         val ctx = dialogContext()
+        val loc = localizedContext()
+        val mediumType = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         var chosenKey = currentKey
-        val layout = LinearLayout(ctx).apply {
+
+        val root = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = makeCardBg(BG_SURFACE, 0, STROKE_SUBTLE, 1)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
         }
-        val btnKey = makePillButton(ctx, "Key: ${EvdevKeyMapper.toShortLabel(chosenKey)}", BG_ELEVATED, heightDp = 44) {}
-        btnKey.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44))
-        btnKey.setOnClickListener {
-            showKeyCaptureDialog("$title key") { k ->
-                chosenKey = k
-                btnKey.text = "Key: ${EvdevKeyMapper.toShortLabel(k)}"
-            }
+        val dlg = AlertDialog.Builder(ctx).setView(root).create()
+        dlg.window?.setBackgroundDrawableResource(android.R.color.transparent)
+
+        val header = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(8))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44))
         }
-        val etMs = makeStyledInput(ctx, currentMs.toString(), "Delay (ms)", InputType.TYPE_CLASS_NUMBER)
-        layout.addView(makeSectionHeader(ctx, "Key Binding"))
-        layout.addView(btnKey)
-        layout.addView(makeSectionHeader(ctx, "Delay (ms)"))
-        layout.addView(etMs)
-        val dlg = AlertDialog.Builder(ctx)
-            .setTitle(title)
-            .setView(layout)
-            .setPositiveButton(R.string.save) { _, _ ->
-                onSave(chosenKey, (etMs.text.toString().toIntOrNull() ?: currentMs).coerceIn(0, 5000))
-            }
-            .setNeutralButton(R.string.remove) { _, _ -> onDelete() }
-            .setNegativeButton(R.string.cancel, null)
-            .create()
+        header.addView(TextView(ctx).apply {
+            text = title
+            setTextColor(TEXT_PRIMARY)
+            textSize = 16f
+            typeface = mediumType
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        header.addView(makeSafeHeaderDeleteButton(ctx, loc) {
+            dlg.dismiss()
+            onDelete()
+        })
+        header.addView(ImageView(ctx).apply {
+            setImageResource(R.drawable.ic_af_close)
+            setColorFilter(TEXT_MUTED)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            contentDescription = loc.getString(R.string.close)
+            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginStart = dp(4) }
+            setOnClickListener { dlg.dismiss() }
+        })
+        root.addView(header)
+        root.addView(View(ctx).apply {
+            setBackgroundColor(STROKE_SUBTLE)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1))
+                .apply { bottomMargin = dp(12) }
+        })
+
+        // Key row
+        root.addView(LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40))
+                .apply { bottomMargin = dp(8) }
+            addView(TextView(ctx).apply {
+                text = loc.getString(R.string.widget_key_binding)
+                setTextColor(TEXT_PRIMARY)
+                textSize = 13f
+                typeface = mediumType
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            addView(TextView(ctx).apply {
+                text = EvdevKeyMapper.toShortLabel(chosenKey)
+                setTextColor(ACCENT_PRIMARY)
+                textSize = 12f
+                typeface = Typeface.MONOSPACE
+                fontFeatureSettings = "tnum"
+                gravity = Gravity.CENTER
+                minWidth = dp(84)
+                background = makeCardBg(BG_ELEVATED, 0, STROKE_SUBTLE, 1)
+                setPadding(dp(12), 0, dp(12), 0)
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(36))
+                setOnClickListener {
+                    showKeyCaptureDialog(title) { k ->
+                        chosenKey = k
+                        text = EvdevKeyMapper.toShortLabel(k)
+                    }
+                }
+            })
+        })
+
+        val etMs = makeStyledInput(ctx, currentMs.toString(), "100", InputType.TYPE_CLASS_NUMBER).apply {
+            typeface = Typeface.MONOSPACE
+            fontFeatureSettings = "tnum"
+            layoutParams = LinearLayout.LayoutParams(dp(84), dp(36))
+        }
+        root.addView(LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44))
+            addView(TextView(ctx).apply {
+                text = "${loc.getString(R.string.macro_field_delay)} (ms)"
+                setTextColor(TEXT_PRIMARY)
+                textSize = 13f
+                typeface = mediumType
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            addView(etMs)
+        })
+
+        val footer = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = dp(12) }
+        }
+        footer.addView(makePillButton(ctx, loc.getString(R.string.cancel), BG_SECONDARY, heightDp = 40, radiusDp = 0) {
+            dlg.dismiss()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(4) }
+        })
+        footer.addView(makePillButton(ctx, loc.getString(R.string.save), ACCENT_PRIMARY, heightDp = 40, radiusDp = 0) {
+            dlg.dismiss()
+            onSave(chosenKey, (etMs.text.toString().toIntOrNull() ?: currentMs).coerceIn(0, 5000))
+        }.apply {
+            setTextColor(ACCENT_INK)
+            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4) }
+        })
+        root.addView(footer)
         showManagedDialog(dlg)
     }
 
