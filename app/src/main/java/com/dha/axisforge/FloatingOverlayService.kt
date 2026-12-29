@@ -1826,21 +1826,40 @@ class FloatingOverlayService : Service() {
                 else -> false
             }
         }
-        val collapseBtn = TextView(this).apply {
-            text = if (editorPaletteCollapsed) "+" else "−"
-            textSize = 16f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
+        val activeSlotName = AppPreferences.getSlotName(this, targetPackage, activeSlot)
+        val switchMapBtn = TextView(this).apply {
+            text = activeSlotName
+            textSize = 12f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(ACCENT_PRIMARY)
             gravity = Gravity.CENTER
-            contentDescription = if (editorPaletteCollapsed) "+" else "−"
-            background = makeCardBg(BG_ELEVATED, 10)
-            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            background = makeCardBg(BG_ELEVATED, 0, STROKE_SUBTLE, 1)
+            setPadding(dp(8), 0, dp(8), 0)
+            contentDescription = loc.getString(R.string.menu_switch_mapping)
+            isClickable = true
+            isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(32)).apply {
+                marginEnd = dp(6)
+            }
+            maxWidth = dp(116)
+            setOnClickListener { showMappingListDialog() }
+        }
+        val collapseBtn = ImageView(this).apply {
+            setImageResource(if (editorPaletteCollapsed) R.drawable.ic_af_plus else R.drawable.ic_af_minus)
+            setColorFilter(TEXT_PRIMARY)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            contentDescription = if (editorPaletteCollapsed) loc.getString(R.string.expand_tabs) else loc.getString(R.string.collapse_tabs)
+            background = makeCardBg(BG_ELEVATED, 0, STROKE_SUBTLE, 1)
+            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
             setOnClickListener {
                 editorPaletteCollapsed = !editorPaletteCollapsed
                 rebuildEditorViews()
             }
         }
         header.addView(dragHandle)
+        header.addView(switchMapBtn)
         header.addView(collapseBtn)
         palette.addView(header)
 
