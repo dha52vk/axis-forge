@@ -78,7 +78,7 @@
     <string name="fps_fire_y_hint">Dùng độ nhạy Y riêng và nới kháng nhạy Y khi giữ chuột trái bắn</string>
     <string name="fps_idle_recenter">Tự về tâm khi dừng chuột</string>
     <string name="fps_idle_recenter_hint">Tự đưa điểm chạm về tâm sau thời gian chờ (không chạy khi đang bắn)</string>
-    <string name="fps_idle_recenter_sec">Thời gian dừng (giây)</string>
+    <string name="fps_idle_recenter_sec">Thời gian dừng (ms)</string>
     <string name="fps_only_crosshair">Ẩn tâm ngắm ngoài FPS Look</string>
     <string name="fps_resistance_section">Kháng nhạy</string>
     <string name="fps_sens_section">Độ nhạy</string>

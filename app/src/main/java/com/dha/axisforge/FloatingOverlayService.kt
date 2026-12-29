@@ -2727,41 +2727,12 @@ class FloatingOverlayService : Service() {
         val dlg = AlertDialog.Builder(ctx).setView(root).create()
         dlg.window?.setBackgroundDrawableResource(android.R.color.transparent)
 
-        // Borderless typographic header + 1dp hairline
-        val header = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, dp(8))
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40))
-        }
-        header.addView(TextView(ctx).apply {
-            text = loc.getString(R.string.menu_fps_view)
-            setTextColor(TEXT_PRIMARY)
-            textSize = 16f
-            typeface = mediumType
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        header.addView(ImageView(ctx).apply {
-            setImageResource(R.drawable.ic_af_close)
-            setColorFilter(TEXT_MUTED)
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-            contentDescription = loc.getString(R.string.close)
-            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
-            setOnClickListener { dlg.dismiss() }
-        })
-        root.addView(header)
-        root.addView(View(ctx).apply {
-            setBackgroundColor(STROKE_SUBTLE)
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1))
-                .apply { bottomMargin = dp(8) }
-        })
-
-        fun makeSegmentedBar(labels: List<String>, initialIdx: Int, onSelected: (Int) -> Unit): LinearLayout {
+        fun makeSegmentedBar(labels: List<String>, initialIdx: Int, heightDp: Int = 36, onSelected: (Int) -> Unit): LinearLayout {
             var selected = initialIdx.coerceIn(0, (labels.size - 1).coerceAtLeast(0))
             val strip = LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
                 background = makeCardBg(BG_ELEVATED, 0, STROKE_SUBTLE, 1)
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(36))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(heightDp))
                     .apply { topMargin = dp(4); bottomMargin = dp(4) }
             }
             val btns = mutableListOf<TextView>()
@@ -2786,6 +2757,7 @@ class FloatingOverlayService : Service() {
                     gravity = Gravity.CENTER
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
+                    setPadding(dp(4), 0, dp(4), 0)
                     isClickable = true
                     isFocusable = true
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
@@ -2813,22 +2785,51 @@ class FloatingOverlayService : Service() {
         }
         val tabs = listOf(tabAim, tabResistance, tabBehavior)
 
-        // 3-tab compact selector directly below header
-        root.addView(
+        // Borderless typographic header + inline 3-tab selector + close button + 1dp hairline
+        val header = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(8))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44))
+        }
+        header.addView(TextView(ctx).apply {
+            text = loc.getString(R.string.menu_fps_view)
+            setTextColor(TEXT_PRIMARY)
+            textSize = 16f
+            typeface = mediumType
+            maxLines = 1
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { marginEnd = dp(12) }
+        })
+        header.addView(
             makeSegmentedBar(
                 listOf(
                     loc.getString(R.string.fps_tab_aim),
                     loc.getString(R.string.fps_tab_resistance),
                     loc.getString(R.string.fps_tab_behavior)
                 ),
-                0
+                0,
+                heightDp = 32
             ) { idx ->
                 tabs.forEachIndexed { i, v -> v.visibility = if (i == idx) View.VISIBLE else View.GONE }
             }.apply {
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(36))
-                    .apply { bottomMargin = dp(8) }
+                layoutParams = LinearLayout.LayoutParams(0, dp(32), 1f)
             }
         )
+        header.addView(ImageView(ctx).apply {
+            setImageResource(R.drawable.ic_af_close)
+            setColorFilter(TEXT_MUTED)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            contentDescription = loc.getString(R.string.close)
+            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginStart = dp(8) }
+            setOnClickListener { dlg.dismiss() }
+        })
+        root.addView(header)
+        root.addView(View(ctx).apply {
+            setBackgroundColor(STROKE_SUBTLE)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1))
+                .apply { bottomMargin = dp(8) }
+        })
 
         // === TAB 1: AIM (Trigger, Size, Sensitivity, Invert, ADS, Dual-State Fire Y) ===
         val triggerSizeRow = LinearLayout(ctx).apply {
@@ -3084,45 +3085,64 @@ class FloatingOverlayService : Service() {
         }
         tabAim.addView(fireYPanel)
 
-        // === TAB 2: RESISTANCE ===
+        // === TAB 2: RESISTANCE (inline input inside Darkroom checkbox row) ===
         tabResistance.addView(TextView(ctx).apply {
             text = loc.getString(R.string.resistance_description)
             setTextColor(TEXT_MUTED)
             textSize = 12f
             setPadding(0, 0, 0, dp(8))
         })
-        val etResX = makeStyledInput(
-            ctx,
-            kp.getFloat(KeyPositionManager.fpsResistanceKey(targetPackage, activeSlot), 0.5f).toString(),
+        fun makeInlineResistanceRow(
+            label: String,
+            initialOn: Boolean,
+            initialVal: Float,
+            onToggle: (Boolean) -> Unit
+        ): EditText {
+            val edit = EditText(ctx).apply {
+                setText(initialVal.toString())
+                hint = label
+                setTextColor(TEXT_PRIMARY)
+                setHintTextColor(TEXT_MUTED)
+                textSize = 13f
+                typeface = Typeface.MONOSPACE
+                fontFeatureSettings = "tnum"
+                inputType = decimalType
+                gravity = Gravity.CENTER_VERTICAL or Gravity.END
+                isSingleLine = true
+                background = makeCardBg(BG_SURFACE, 0, STROKE_SUBTLE, 1)
+                setPadding(dp(8), 0, dp(8), 0)
+                layoutParams = LinearLayout.LayoutParams(dp(84), dp(32)).apply {
+                    marginEnd = dp(12)
+                }
+                visibility = if (initialOn) View.VISIBLE else View.GONE
+            }
+            val toggleRow = makeDarkroomToggleRow(ctx, label, initialOn) { checked ->
+                onToggle(checked)
+                edit.visibility = if (checked) View.VISIBLE else View.GONE
+            }
+            toggleRow.view.layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(48)
+            ).apply {
+                topMargin = dp(4)
+                bottomMargin = dp(4)
+            }
+            // Insert EditText right before the 20x20dp checkbox inside the toggle row
+            val insertIdx = (toggleRow.view.childCount - 1).coerceAtLeast(1)
+            toggleRow.view.addView(edit, insertIdx)
+            tabResistance.addView(toggleRow.view)
+            return edit
+        }
+        val etResX = makeInlineResistanceRow(
             loc.getString(R.string.fix_x_sensivity),
-            decimalType
-        ).apply {
-            typeface = Typeface.MONOSPACE
-            fontFeatureSettings = "tnum"
-            visibility = if (resXOn) View.VISIBLE else View.GONE
-        }
-        val swResX = makeDarkroomToggleRow(ctx, loc.getString(R.string.fix_x_sensivity), resXOn) { checked ->
-            resXOn = checked
-            etResX.visibility = if (checked) View.VISIBLE else View.GONE
-        }
-        val etResY = makeStyledInput(
-            ctx,
-            kp.getFloat(KeyPositionManager.fpsResistanceYKey(targetPackage, activeSlot), 50.0f).toString(),
+            resXOn,
+            kp.getFloat(KeyPositionManager.fpsResistanceKey(targetPackage, activeSlot), 0.5f)
+        ) { resXOn = it }
+        val etResY = makeInlineResistanceRow(
             loc.getString(R.string.fix_y_sensivity),
-            decimalType
-        ).apply {
-            typeface = Typeface.MONOSPACE
-            fontFeatureSettings = "tnum"
-            visibility = if (resYOn) View.VISIBLE else View.GONE
-        }
-        val swResY = makeDarkroomToggleRow(ctx, loc.getString(R.string.fix_y_sensivity), resYOn) { checked ->
-            resYOn = checked
-            etResY.visibility = if (checked) View.VISIBLE else View.GONE
-        }
-        tabResistance.addView(swResX.view)
-        tabResistance.addView(etResX)
-        tabResistance.addView(swResY.view)
-        tabResistance.addView(etResY)
+            resYOn,
+            kp.getFloat(KeyPositionManager.fpsResistanceYKey(targetPackage, activeSlot), 50.0f)
+        ) { resYOn = it }
 
         // === TAB 3: BEHAVIOR ===
         val swFpsCrosshair = makeDarkroomToggleRow(ctx, loc.getString(R.string.fps_only_crosshair), fpsOnlyCrosshair) { checked ->
@@ -3130,19 +3150,50 @@ class FloatingOverlayService : Service() {
         }
         tabBehavior.addView(swFpsCrosshair.view)
 
-        val idleSecFormatted = String.format(java.util.Locale.US, "%.2f", initialIdleMs / 1000f)
-            .trimEnd('0').trimEnd('.')
-        val etIdleSec = makeStyledInput(
+        var idleDelayMs = initialIdleMs
+        var syncingIdleUi = false
+        val etIdleMs = makeStyledInput(
             ctx,
-            idleSecFormatted,
-            "0.12",
-            decimalType
+            idleDelayMs.toString(),
+            "120",
+            InputType.TYPE_CLASS_NUMBER
         ).apply {
             typeface = Typeface.MONOSPACE
             fontFeatureSettings = "tnum"
-            layoutParams = LinearLayout.LayoutParams(dp(112), dp(40))
+            layoutParams = LinearLayout.LayoutParams(dp(84), dp(36))
         }
-        val idleSecPanel = LinearLayout(ctx).apply {
+        val seekIdleMs = SeekBar(ctx).apply {
+            max = 950 // 50..1000 ms
+            progress = (idleDelayMs - 50).coerceIn(0, 950)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = dp(4) }
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                    if (!fromUser || syncingIdleUi) return
+                    val v = (50 + p).coerceIn(50, 1000)
+                    idleDelayMs = v
+                    syncingIdleUi = true
+                    etIdleMs.setText(v.toString())
+                    etIdleMs.setSelection(etIdleMs.text.length)
+                    syncingIdleUi = false
+                }
+                override fun onStartTrackingTouch(sb: SeekBar?) = Unit
+                override fun onStopTrackingTouch(sb: SeekBar?) = Unit
+            })
+        }
+        etIdleMs.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: android.text.Editable?) {
+                if (syncingIdleUi) return
+                val parsed = s?.toString()?.toIntOrNull() ?: return
+                idleDelayMs = parsed.coerceIn(50, 5000)
+                syncingIdleUi = true
+                seekIdleMs.progress = (idleDelayMs - 50).coerceIn(0, 950)
+                syncingIdleUi = false
+            }
+        })
+        val idleMsPanel = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             visibility = if (idleRecenter) View.VISIBLE else View.GONE
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
@@ -3156,8 +3207,9 @@ class FloatingOverlayService : Service() {
                     setTextColor(TEXT_MUTED)
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 })
-                addView(etIdleSec)
+                addView(etIdleMs)
             })
+            addView(seekIdleMs)
             addView(TextView(ctx).apply {
                 text = loc.getString(R.string.fps_idle_recenter_hint)
                 setTextColor(TEXT_MUTED)
@@ -3167,10 +3219,10 @@ class FloatingOverlayService : Service() {
         }
         val swIdleRecenter = makeDarkroomToggleRow(ctx, loc.getString(R.string.fps_idle_recenter), idleRecenter) { checked ->
             idleRecenter = checked
-            idleSecPanel.visibility = if (checked) View.VISIBLE else View.GONE
+            idleMsPanel.visibility = if (checked) View.VISIBLE else View.GONE
         }
         tabBehavior.addView(swIdleRecenter.view)
-        tabBehavior.addView(idleSecPanel)
+        tabBehavior.addView(idleMsPanel)
 
         tabBehavior.addView(TextView(ctx).apply {
             text = "Edge reset"
@@ -3257,8 +3309,7 @@ class FloatingOverlayService : Service() {
             val parsedAdsX = etAdsX.text.toString().toFloatOrNull() ?: 0.6f
             val parsedAdsY = etAdsY.text.toString().toFloatOrNull() ?: 0.6f
             val parsedFireY = etFireY.text.toString().toFloatOrNull() ?: 1.5f
-            val parsedIdleMs = ((etIdleSec.text.toString().toFloatOrNull() ?: (initialIdleMs / 1000f)) * 1000f)
-                .toInt().coerceIn(50, 5000)
+            val parsedIdleMs = (etIdleMs.text.toString().toIntOrNull() ?: idleDelayMs).coerceIn(50, 5000)
             val parsedResX = etResX.text.toString().toFloatOrNull() ?: 0.5f
             val parsedResY = etResY.text.toString().toFloatOrNull() ?: 50.0f
             val targetSlots = if (applyAllMappings) {

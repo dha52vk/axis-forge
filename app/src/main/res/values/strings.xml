@@ -83,7 +83,7 @@
     <string name="fps_fire_y_hint">Uses Fire Sens Y and relaxes Y resistance while holding Left Click</string>
     <string name="fps_idle_recenter">Idle auto-recenter</string>
     <string name="fps_idle_recenter_hint">Recenters aim after idle delay when not firing</string>
-    <string name="fps_idle_recenter_sec">Idle delay (s)</string>
+    <string name="fps_idle_recenter_sec">Idle delay (ms)</string>
     <string name="fps_only_crosshair">Hide crosshair outside FPS Look</string>
     <string name="fps_resistance_section">Resistance</string>
     <string name="fps_sens_section">Sensitivity</string>
