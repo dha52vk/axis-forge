@@ -39,6 +39,13 @@ class OverlayKeyView(context: Context) : FrameLayout(context) {
     var isSelectedKey: Boolean = false
         set(value) {
             field = value
+            if (!value) deleteArmed = false
+            invalidate()
+        }
+
+    var deleteArmed: Boolean = false
+        set(value) {
+            field = value
             invalidate()
         }
 
@@ -78,14 +85,29 @@ class OverlayKeyView(context: Context) : FrameLayout(context) {
         isFakeBoldText = true
     }
     private val deleteBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xD9D32F2F.toInt()
+        color = 0xF0221F1C.toInt()
         style = Paint.Style.FILL
     }
-    private val deleteTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
-        textAlign = Paint.Align.CENTER
-        textSize = 11f * density
-        isFakeBoldText = true
+    private val deleteArmedBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFFD95C48.toInt()
+        style = Paint.Style.FILL
+    }
+    private val deleteStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFFD95C48.toInt()
+        style = Paint.Style.STROKE
+        strokeWidth = 1.25f * density
+    }
+    private val deleteCrossPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFFD95C48.toInt()
+        style = Paint.Style.STROKE
+        strokeWidth = 1.5f * density
+        strokeCap = Paint.Cap.SQUARE
+    }
+    private val deleteCrossArmedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFF1A1816.toInt()
+        style = Paint.Style.STROKE
+        strokeWidth = 1.6f * density
+        strokeCap = Paint.Cap.SQUARE
     }
     private val wasdDotFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
@@ -106,7 +128,7 @@ class OverlayKeyView(context: Context) : FrameLayout(context) {
         strokeWidth = 1.5f * density
     }
     private val selectedStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF00E5FF.toInt()
+        color = 0xFFD9923B.toInt()
         style = Paint.Style.STROKE
         strokeWidth = 1.75f * density
     }
@@ -149,13 +171,9 @@ class OverlayKeyView(context: Context) : FrameLayout(context) {
     }
 
     fun isInDeleteBadge(x: Float, y: Float): Boolean {
-        if (!showDelete) return false
-        val cx = width - 11f * density
-        val cy = 11f * density
-        val r = 16f * density
-        val dx = x - cx
-        val dy = y - cy
-        return (dx * dx + dy * dy) <= r * r
+        if (!showDelete || !isSelectedKey) return false
+        val hit = 22f * density
+        return x >= width - hit && y <= hit
     }
 
     fun isInResizeCorner(x: Float, y: Float): Boolean {
@@ -247,11 +265,17 @@ class OverlayKeyView(context: Context) : FrameLayout(context) {
             canvas.drawPath(trianglePath, resizeStrokePaint)
         }
 
-        if (showDelete) {
-            val bx = w - 11f * density
-            val by = 11f * density
-            canvas.drawCircle(bx, by, 10f * density, deleteBgPaint)
-            canvas.drawText("×", bx, by + 4f * density, deleteTextPaint)
+        if (showDelete && isSelectedKey) {
+            val size = 18f * density
+            val left = w - size
+            val top = 0f
+            val halfStroke = deleteStrokePaint.strokeWidth / 2f
+            canvas.drawRect(left, top, w, size, if (deleteArmed) deleteArmedBgPaint else deleteBgPaint)
+            canvas.drawRect(left + halfStroke, top + halfStroke, w - halfStroke, size - halfStroke, deleteStrokePaint)
+            val pad = 5.5f * density
+            val crossPaint = if (deleteArmed) deleteCrossArmedPaint else deleteCrossPaint
+            canvas.drawLine(left + pad, top + pad, w - pad, size - pad, crossPaint)
+            canvas.drawLine(w - pad, top + pad, left + pad, size - pad, crossPaint)
         }
     }
 

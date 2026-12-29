@@ -2076,27 +2076,30 @@ class FloatingOverlayService : Service() {
         onTap: () -> Unit
     ) {
         var downX = 0f; var downY = 0f; var startL = 0; var startT = 0; var startW = 0
-        var resizing = false; var moved = false; var deleted = false
+        var resizing = false; var moved = false; var downInDelete = false
+        val disarmDeleteRunnable = Runnable { view.deleteArmed = false }
         view.setOnTouchListener { _, ev ->
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    if (view.isInDeleteBadge(ev.x, ev.y)) {
-                        deleted = true
-                        onDelete()
-                        return@setOnTouchListener true
-                    }
-                    deleted = false
-                    resizing = view.isInResizeCorner(ev.x, ev.y)
+                    downInDelete = view.isInDeleteBadge(ev.x, ev.y)
+                    resizing = !downInDelete && view.isInResizeCorner(ev.x, ev.y)
                     downX = ev.rawX; downY = ev.rawY
                     startL = lp.leftMargin; startT = lp.topMargin; startW = lp.width
                     moved = false
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    if (deleted) return@setOnTouchListener true
                     val dx = (ev.rawX - downX).toInt()
                     val dy = (ev.rawY - downY).toInt()
-                    if (abs(dx) > dp(5) || abs(dy) > dp(5)) moved = true
+                    if (abs(dx) > dp(5) || abs(dy) > dp(5)) {
+                        moved = true
+                        if (downInDelete) {
+                            downInDelete = false
+                            mainHandler.removeCallbacks(disarmDeleteRunnable)
+                            view.deleteArmed = false
+                        }
+                    }
+                    if (downInDelete) return@setOnTouchListener true
                     if (resizing) {
                         val nw = (startW + maxOf(dx, dy)).coerceIn(dp(32), 600)
                         lp.width = nw; lp.height = nw
@@ -2165,8 +2168,19 @@ class FloatingOverlayService : Service() {
                             gl.invalidate()
                         }
                     }
-                    if (deleted) {
-                        deleted = false
+                    if (downInDelete) {
+                        downInDelete = false
+                        if (!moved && view.isInDeleteBadge(ev.x, ev.y)) {
+                            if (view.deleteArmed) {
+                                mainHandler.removeCallbacks(disarmDeleteRunnable)
+                                view.deleteArmed = false
+                                onDelete()
+                            } else {
+                                view.deleteArmed = true
+                                mainHandler.removeCallbacks(disarmDeleteRunnable)
+                                mainHandler.postDelayed(disarmDeleteRunnable, 2500L)
+                            }
+                        }
                         return@setOnTouchListener true
                     }
                     if (!moved && !resizing) onTap()
@@ -2180,7 +2194,7 @@ class FloatingOverlayService : Service() {
                             gl.invalidate()
                         }
                     }
-                    deleted = false
+                    downInDelete = false
                     true
                 }
                 else -> false
