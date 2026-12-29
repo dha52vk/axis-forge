@@ -2712,15 +2712,17 @@ class FloatingOverlayService : Service() {
         var resXOn = !kp.getBoolean(KeyPositionManager.fpsResistanceOffKey(targetPackage, activeSlot), false)
         var resYOn = !kp.getBoolean(KeyPositionManager.fpsResistanceOffYKey(targetPackage, activeSlot), true)
         var idleRecenter = kp.getBoolean(KeyPositionManager.slotKey(targetPackage, "fps_idle_recenter", activeSlot), false)
+        val initialIdleMs = kp.getInt(KeyPositionManager.slotKey(targetPackage, "fps_idle_recenter_ms", activeSlot), 120).coerceIn(50, 5000)
         var fireYEnabled = kp.getBoolean(KeyPositionManager.slotKey(targetPackage, "fps_fire_y_enabled", activeSlot), false)
         var fpsOnlyCrosshair = AppPreferences.getFpsOnlyCrosshair(this, targetPackage)
         var edgeMode = kp.getInt(KeyPositionManager.fpsEdgeResetModeKey(targetPackage, activeSlot), 0).coerceIn(0, 2)
         var restoreMode = kp.getInt(KeyPositionManager.fpsCursorRestoreModeKey(targetPackage, activeSlot), 0).coerceIn(0, 1)
+        var applyAllMappings = false
 
         val root = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             background = makeCardBg(BG_SURFACE, 0, STROKE_SUBTLE, 1)
-            setPadding(dp(16), dp(16), dp(16), dp(16))
+            setPadding(dp(16), dp(12), dp(16), dp(12))
         }
         val dlg = AlertDialog.Builder(ctx).setView(root).create()
         dlg.window?.setBackgroundDrawableResource(android.R.color.transparent)
@@ -2730,7 +2732,7 @@ class FloatingOverlayService : Service() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, 0, 0, dp(8))
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40))
         }
         header.addView(TextView(ctx).apply {
             text = loc.getString(R.string.menu_fps_view)
@@ -2753,16 +2755,6 @@ class FloatingOverlayService : Service() {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1))
                 .apply { bottomMargin = dp(8) }
         })
-
-        val body = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-
-        fun addSectionDivider() {
-            body.addView(View(ctx).apply {
-                setBackgroundColor(STROKE_SUBTLE)
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1))
-                    .apply { topMargin = dp(12); bottomMargin = dp(8) }
-            })
-        }
 
         fun makeSegmentedBar(labels: List<String>, initialIdx: Int, onSelected: (Int) -> Unit): LinearLayout {
             var selected = initialIdx.coerceIn(0, (labels.size - 1).coerceAtLeast(0))
@@ -2810,73 +2802,83 @@ class FloatingOverlayService : Service() {
             return strip
         }
 
-        fun makeKeyBindRow(label: String, currentKey: String, onPick: ((String) -> Unit) -> Unit): TextView {
-            val row = LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44))
-            }
-            row.addView(TextView(ctx).apply {
-                text = label
-                setTextColor(TEXT_PRIMARY)
-                textSize = 13f
-                typeface = mediumType
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            })
-            val keyCap = TextView(ctx).apply {
-                text = EvdevKeyMapper.toShortLabel(currentKey)
-                textSize = 12f
-                typeface = Typeface.MONOSPACE
-                fontFeatureSettings = "tnum"
-                gravity = Gravity.CENTER
-                minWidth = dp(84)
-                setPadding(dp(12), 0, dp(12), 0)
-                setTextColor(ACCENT_PRIMARY)
-                background = makeCardBg(BG_ELEVATED, 0, STROKE_SUBTLE, 1)
-                isClickable = true
-                isFocusable = true
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(36))
-            }
-            keyCap.setOnClickListener {
-                onPick { newKey -> keyCap.text = EvdevKeyMapper.toShortLabel(newKey) }
-            }
-            row.addView(keyCap)
-            body.addView(row)
-            return keyCap
+        val tabAim = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        val tabResistance = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
         }
+        val tabBehavior = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }
+        val tabs = listOf(tabAim, tabResistance, tabBehavior)
 
-        // 1. Trigger & Size
-        body.addView(makeSectionHeader(ctx, loc.getString(R.string.fps_trigger_section)))
-        makeKeyBindRow("Trigger", triggerKey) { update ->
-            showKeyCaptureDialog("FPS Trigger key") { k ->
-                triggerKey = k
-                update(k)
+        // 3-tab compact selector directly below header
+        root.addView(
+            makeSegmentedBar(
+                listOf(
+                    loc.getString(R.string.fps_tab_aim),
+                    loc.getString(R.string.fps_tab_resistance),
+                    loc.getString(R.string.fps_tab_behavior)
+                ),
+                0
+            ) { idx ->
+                tabs.forEachIndexed { i, v -> v.visibility = if (i == idx) View.VISIBLE else View.GONE }
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(36))
+                    .apply { bottomMargin = dp(8) }
             }
-        }
-        val sizeRow = LinearLayout(ctx).apply {
+        )
+
+        // === TAB 1: AIM (Trigger, Size, Sensitivity, Invert, ADS, Dual-State Fire Y) ===
+        val triggerSizeRow = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = dp(4) }
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40))
         }
+        triggerSizeRow.addView(TextView(ctx).apply {
+            text = "Trigger"
+            setTextColor(TEXT_PRIMARY)
+            textSize = 13f
+            typeface = mediumType
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { marginEnd = dp(8) }
+        })
+        val triggerKeyCap = TextView(ctx).apply {
+            text = EvdevKeyMapper.toShortLabel(triggerKey)
+            textSize = 12f
+            typeface = Typeface.MONOSPACE
+            fontFeatureSettings = "tnum"
+            gravity = Gravity.CENTER
+            minWidth = dp(76)
+            setPadding(dp(12), 0, dp(12), 0)
+            setTextColor(ACCENT_PRIMARY)
+            background = makeCardBg(BG_ELEVATED, 0, STROKE_SUBTLE, 1)
+            isClickable = true
+            isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(36))
+                .apply { marginEnd = dp(12) }
+            setOnClickListener {
+                showKeyCaptureDialog("FPS Trigger key") { k ->
+                    triggerKey = k
+                    text = EvdevKeyMapper.toShortLabel(k)
+                }
+            }
+        }
+        triggerSizeRow.addView(triggerKeyCap)
         val sizeValTv = TextView(ctx).apply {
             text = "${chosenSize}px"
             setTextColor(ACCENT_PRIMARY)
             textSize = 12f
             typeface = Typeface.MONOSPACE
             fontFeatureSettings = "tnum"
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { marginEnd = dp(4) }
         }
-        sizeRow.addView(TextView(ctx).apply {
-            text = loc.getString(R.string.overlay_size)
-            setTextColor(TEXT_PRIMARY)
-            textSize = 13f
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        sizeRow.addView(sizeValTv)
-        body.addView(sizeRow)
         val seekSize = SeekBar(ctx).apply {
             max = (240 - dp(32)).coerceAtLeast(1)
             progress = (chosenSize - dp(32)).coerceIn(0, max)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
                     chosenSize = dp(32) + p
@@ -2886,11 +2888,10 @@ class FloatingOverlayService : Service() {
                 override fun onStopTrackingTouch(sb: SeekBar?) = Unit
             })
         }
-        body.addView(seekSize)
+        triggerSizeRow.addView(seekSize)
+        triggerSizeRow.addView(sizeValTv)
+        tabAim.addView(triggerSizeRow)
 
-        // 2. Sensitivity
-        addSectionDivider()
-        body.addView(makeSectionHeader(ctx, loc.getString(R.string.fps_sens_section)))
         val etX = makeStyledInput(
             ctx,
             kp.getFloat(KeyPositionManager.fpsSensXKey(targetPackage, activeSlot), 1.0f).toString(),
@@ -2903,10 +2904,10 @@ class FloatingOverlayService : Service() {
             "Sens Y",
             decimalType
         ).apply { typeface = Typeface.MONOSPACE; fontFeatureSettings = "tnum" }
-        val sensRow = LinearLayout(ctx).apply {
+        tabAim.addView(LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = dp(4) }
+                .apply { topMargin = dp(8) }
             addView(LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
@@ -2919,13 +2920,13 @@ class FloatingOverlayService : Service() {
                 addView(TextView(ctx).apply { text = "Sens Y"; textSize = 12f; setTextColor(TEXT_MUTED) })
                 addView(etY)
             })
-        }
-        body.addView(sensRow)
+        })
+
         val invertStrip = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             background = makeCardBg(BG_ELEVATED, 0, STROKE_SUBTLE, 1)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(36))
-                .apply { topMargin = dp(8) }
+                .apply { topMargin = dp(8); bottomMargin = dp(4) }
         }
         fun makeInvertToggle(label: String, getVal: () -> Boolean, onToggle: () -> Unit): TextView {
             val tv = TextView(ctx).apply {
@@ -2952,28 +2953,26 @@ class FloatingOverlayService : Service() {
             layoutParams = LinearLayout.LayoutParams(dp(1), LinearLayout.LayoutParams.MATCH_PARENT)
         })
         invertStrip.addView(makeInvertToggle("Invert Y", { invY }) { invY = !invY })
-        body.addView(invertStrip)
+        tabAim.addView(invertStrip)
 
-        // 3. ADS Sensitivity (separate numeric values + Hold/Toggle/Hybrid)
-        addSectionDivider()
+        // Collapsible ADS panel
         lateinit var adsPanel: LinearLayout
         val swAds = makeDarkroomToggleRow(ctx, loc.getString(R.string.fps_ads_enable), adsEnabled) { checked ->
             adsEnabled = checked
             adsPanel.visibility = if (checked) View.VISIBLE else View.GONE
         }
-        body.addView(swAds.view)
+        tabAim.addView(swAds.view)
 
         adsPanel = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             visibility = if (adsEnabled) View.VISIBLE else View.GONE
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = dp(4) }
+                .apply { topMargin = dp(4); bottomMargin = dp(4) }
         }
-        // ADS Key Row
         val adsKeyRow = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(36))
         }
         adsKeyRow.addView(TextView(ctx).apply {
             text = loc.getString(R.string.fps_ads_key)
@@ -2981,7 +2980,7 @@ class FloatingOverlayService : Service() {
             textSize = 12f
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         })
-        val adsKeyBtn = TextView(ctx).apply {
+        adsKeyRow.addView(TextView(ctx).apply {
             text = EvdevKeyMapper.toShortLabel(adsKey)
             textSize = 12f
             typeface = Typeface.MONOSPACE
@@ -3000,17 +2999,8 @@ class FloatingOverlayService : Service() {
                     text = EvdevKeyMapper.toShortLabel(k)
                 }
             }
-        }
-        adsKeyRow.addView(adsKeyBtn)
-        adsPanel.addView(adsKeyRow)
-
-        adsPanel.addView(TextView(ctx).apply {
-            text = loc.getString(R.string.fps_ads_mode)
-            setTextColor(TEXT_MUTED)
-            textSize = 12f
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = dp(6) }
         })
+        adsPanel.addView(adsKeyRow)
         adsPanel.addView(
             makeSegmentedBar(
                 listOf(
@@ -3021,7 +3011,6 @@ class FloatingOverlayService : Service() {
                 adsMode
             ) { adsMode = it }
         )
-
         val etAdsX = makeStyledInput(
             ctx,
             kp.getFloat(KeyPositionManager.slotKey(targetPackage, "fps_ads_sens_x", activeSlot), 0.6f).toString(),
@@ -3051,49 +3040,56 @@ class FloatingOverlayService : Service() {
                 addView(etAdsY)
             })
         })
-        body.addView(adsPanel)
+        tabAim.addView(adsPanel)
 
-        // 3b. Dual-State Y (Fire Y Boost while holding BTN_LEFT)
+        // Collapsible Dual-State Y (Fire Y boost)
         lateinit var fireYPanel: LinearLayout
         val swFireY = makeDarkroomToggleRow(ctx, loc.getString(R.string.fps_fire_y_enable), fireYEnabled) { checked ->
             fireYEnabled = checked
             fireYPanel.visibility = if (checked) View.VISIBLE else View.GONE
         }
-        body.addView(swFireY.view)
+        tabAim.addView(swFireY.view)
         val etFireY = makeStyledInput(
             ctx,
             kp.getFloat(KeyPositionManager.slotKey(targetPackage, "fps_fire_sens_y", activeSlot), 1.5f).toString(),
             loc.getString(R.string.fps_fire_sens_y),
             decimalType
-        ).apply { typeface = Typeface.MONOSPACE; fontFeatureSettings = "tnum" }
+        ).apply {
+            typeface = Typeface.MONOSPACE
+            fontFeatureSettings = "tnum"
+            layoutParams = LinearLayout.LayoutParams(dp(112), dp(40))
+        }
         fireYPanel = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             visibility = if (fireYEnabled) View.VISIBLE else View.GONE
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
                 .apply { topMargin = dp(4) }
+            addView(LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(TextView(ctx).apply {
+                    text = loc.getString(R.string.fps_fire_sens_y)
+                    textSize = 12f
+                    setTextColor(TEXT_MUTED)
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                addView(etFireY)
+            })
             addView(TextView(ctx).apply {
                 text = loc.getString(R.string.fps_fire_y_hint)
                 setTextColor(TEXT_MUTED)
                 textSize = 12f
-                setPadding(0, 0, 0, dp(4))
+                setPadding(0, dp(4), 0, 0)
             })
-            addView(TextView(ctx).apply {
-                text = loc.getString(R.string.fps_fire_sens_y)
-                textSize = 12f
-                setTextColor(TEXT_MUTED)
-            })
-            addView(etFireY)
         }
-        body.addView(fireYPanel)
+        tabAim.addView(fireYPanel)
 
-        // 4. Resistance (intuitive ON/OFF switches; input shown only when ON)
-        addSectionDivider()
-        body.addView(makeSectionHeader(ctx, loc.getString(R.string.fps_resistance_section)))
-        body.addView(TextView(ctx).apply {
+        // === TAB 2: RESISTANCE ===
+        tabResistance.addView(TextView(ctx).apply {
             text = loc.getString(R.string.resistance_description)
             setTextColor(TEXT_MUTED)
             textSize = 12f
-            setPadding(0, 0, 0, dp(4))
+            setPadding(0, 0, 0, dp(8))
         })
         val etResX = makeStyledInput(
             ctx,
@@ -3123,38 +3119,67 @@ class FloatingOverlayService : Service() {
             resYOn = checked
             etResY.visibility = if (checked) View.VISIBLE else View.GONE
         }
-        body.addView(swResX.view)
-        body.addView(etResX)
-        body.addView(swResY.view)
-        body.addView(etResY)
+        tabResistance.addView(swResX.view)
+        tabResistance.addView(etResX)
+        tabResistance.addView(swResY.view)
+        tabResistance.addView(etResY)
 
-        // 5. Behavior & Crosshair
-        addSectionDivider()
-        body.addView(makeSectionHeader(ctx, loc.getString(R.string.fps_behavior_section)))
+        // === TAB 3: BEHAVIOR ===
         val swFpsCrosshair = makeDarkroomToggleRow(ctx, loc.getString(R.string.fps_only_crosshair), fpsOnlyCrosshair) { checked ->
             fpsOnlyCrosshair = checked
         }
-        body.addView(swFpsCrosshair.view)
+        tabBehavior.addView(swFpsCrosshair.view)
 
+        val idleSecFormatted = String.format(java.util.Locale.US, "%.2f", initialIdleMs / 1000f)
+            .trimEnd('0').trimEnd('.')
+        val etIdleSec = makeStyledInput(
+            ctx,
+            idleSecFormatted,
+            "0.12",
+            decimalType
+        ).apply {
+            typeface = Typeface.MONOSPACE
+            fontFeatureSettings = "tnum"
+            layoutParams = LinearLayout.LayoutParams(dp(112), dp(40))
+        }
+        val idleSecPanel = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = if (idleRecenter) View.VISIBLE else View.GONE
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = dp(4); bottomMargin = dp(4) }
+            addView(LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(TextView(ctx).apply {
+                    text = loc.getString(R.string.fps_idle_recenter_sec)
+                    textSize = 12f
+                    setTextColor(TEXT_MUTED)
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                addView(etIdleSec)
+            })
+            addView(TextView(ctx).apply {
+                text = loc.getString(R.string.fps_idle_recenter_hint)
+                setTextColor(TEXT_MUTED)
+                textSize = 12f
+                setPadding(0, dp(4), 0, 0)
+            })
+        }
         val swIdleRecenter = makeDarkroomToggleRow(ctx, loc.getString(R.string.fps_idle_recenter), idleRecenter) { checked ->
             idleRecenter = checked
+            idleSecPanel.visibility = if (checked) View.VISIBLE else View.GONE
         }
-        body.addView(swIdleRecenter.view)
-        body.addView(TextView(ctx).apply {
-            text = loc.getString(R.string.fps_idle_recenter_hint)
-            setTextColor(TEXT_MUTED)
-            textSize = 12f
-            setPadding(0, 0, 0, dp(4))
-        })
+        tabBehavior.addView(swIdleRecenter.view)
+        tabBehavior.addView(idleSecPanel)
 
-        body.addView(TextView(ctx).apply {
+        tabBehavior.addView(TextView(ctx).apply {
             text = "Edge reset"
             setTextColor(TEXT_MUTED)
             textSize = 12f
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = dp(6) }
+                .apply { topMargin = dp(8) }
         })
-        body.addView(
+        tabBehavior.addView(
             makeSegmentedBar(
                 listOf(
                     loc.getString(R.string.edge_off),
@@ -3165,14 +3190,14 @@ class FloatingOverlayService : Service() {
             ) { edgeMode = it }
         )
 
-        body.addView(TextView(ctx).apply {
+        tabBehavior.addView(TextView(ctx).apply {
             text = loc.getString(R.string.fps_cursor_restore_title)
             setTextColor(TEXT_MUTED)
             textSize = 12f
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
                 .apply { topMargin = dp(8) }
         })
-        body.addView(
+        tabBehavior.addView(
             makeSegmentedBar(
                 listOf(
                     loc.getString(R.string.fps_cursor_restore_center),
@@ -3182,17 +3207,33 @@ class FloatingOverlayService : Service() {
             ) { restoreMode = it }
         )
 
+        val tabContainer = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(tabAim)
+            addView(tabResistance)
+            addView(tabBehavior)
+        }
         val scroll = ScrollView(ctx).apply {
             isVerticalScrollBarEnabled = false
-            addView(body)
+            addView(tabContainer)
         }
         root.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        // Footer: Remove (danger) | Cancel | Save (primary CTA)
+        // Sticky footer divider + Apply-to-all checkbox + Action row
+        root.addView(View(ctx).apply {
+            setBackgroundColor(STROKE_SUBTLE)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1))
+                .apply { topMargin = dp(8); bottomMargin = dp(4) }
+        })
+        val swApplyAll = makeDarkroomToggleRow(ctx, loc.getString(R.string.fps_apply_all_mappings), false) { checked ->
+            applyAllMappings = checked
+        }
+        root.addView(swApplyAll.view)
+
         val footer = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = dp(12) }
+                .apply { topMargin = dp(8) }
         }
         footer.addView(makePillButton(ctx, loc.getString(R.string.remove), BG_ELEVATED, heightDp = 40, radiusDp = 0, strokeColor = ACCENT_DANGER) {
             positions.remove(pos)
@@ -3211,27 +3252,45 @@ class FloatingOverlayService : Service() {
         footer.addView(makePillButton(ctx, loc.getString(R.string.save), ACCENT_PRIMARY, heightDp = 40, radiusDp = 0) {
             pos.size = 0
             pos.sizeRatio = chosenSize.toFloat() / screenWidth.coerceAtLeast(1)
-            kp.edit()
-                .putString(KeyPositionManager.fpsTriggerKey(targetPackage, activeSlot), triggerKey)
-                .putFloat(KeyPositionManager.fpsSensXKey(targetPackage, activeSlot), etX.text.toString().toFloatOrNull() ?: 1.0f)
-                .putFloat(KeyPositionManager.fpsSensYKey(targetPackage, activeSlot), etY.text.toString().toFloatOrNull() ?: 1.0f)
-                .putBoolean(KeyPositionManager.slotKey(targetPackage, "fps_invert_x", activeSlot), invX)
-                .putBoolean(KeyPositionManager.slotKey(targetPackage, "fps_invert_y", activeSlot), invY)
-                .putBoolean(KeyPositionManager.slotKey(targetPackage, "fps_ads_enabled", activeSlot), adsEnabled)
-                .putString(KeyPositionManager.slotKey(targetPackage, "fps_ads_key", activeSlot), adsKey)
-                .putInt(KeyPositionManager.slotKey(targetPackage, "fps_ads_mode", activeSlot), adsMode)
-                .putFloat(KeyPositionManager.slotKey(targetPackage, "fps_ads_sens_x", activeSlot), etAdsX.text.toString().toFloatOrNull() ?: 0.6f)
-                .putFloat(KeyPositionManager.slotKey(targetPackage, "fps_ads_sens_y", activeSlot), etAdsY.text.toString().toFloatOrNull() ?: 0.6f)
-                .putBoolean(KeyPositionManager.slotKey(targetPackage, "fps_fire_y_enabled", activeSlot), fireYEnabled)
-                .putFloat(KeyPositionManager.slotKey(targetPackage, "fps_fire_sens_y", activeSlot), etFireY.text.toString().toFloatOrNull() ?: 1.5f)
-                .putBoolean(KeyPositionManager.slotKey(targetPackage, "fps_idle_recenter", activeSlot), idleRecenter)
-                .putBoolean(KeyPositionManager.fpsResistanceOffKey(targetPackage, activeSlot), !resXOn)
-                .putFloat(KeyPositionManager.fpsResistanceKey(targetPackage, activeSlot), etResX.text.toString().toFloatOrNull() ?: 0.5f)
-                .putBoolean(KeyPositionManager.fpsResistanceOffYKey(targetPackage, activeSlot), !resYOn)
-                .putFloat(KeyPositionManager.fpsResistanceYKey(targetPackage, activeSlot), etResY.text.toString().toFloatOrNull() ?: 50.0f)
-                .putInt(KeyPositionManager.fpsEdgeResetModeKey(targetPackage, activeSlot), edgeMode)
-                .putInt(KeyPositionManager.fpsCursorRestoreModeKey(targetPackage, activeSlot), restoreMode)
-                .apply()
+            val parsedSensX = etX.text.toString().toFloatOrNull() ?: 1.0f
+            val parsedSensY = etY.text.toString().toFloatOrNull() ?: 1.0f
+            val parsedAdsX = etAdsX.text.toString().toFloatOrNull() ?: 0.6f
+            val parsedAdsY = etAdsY.text.toString().toFloatOrNull() ?: 0.6f
+            val parsedFireY = etFireY.text.toString().toFloatOrNull() ?: 1.5f
+            val parsedIdleMs = ((etIdleSec.text.toString().toFloatOrNull() ?: (initialIdleMs / 1000f)) * 1000f)
+                .toInt().coerceIn(50, 5000)
+            val parsedResX = etResX.text.toString().toFloatOrNull() ?: 0.5f
+            val parsedResY = etResY.text.toString().toFloatOrNull() ?: 50.0f
+            val targetSlots = if (applyAllMappings) {
+                (1..AppPreferences.getSlotCount(this, targetPackage).coerceAtLeast(1)).toList()
+            } else {
+                listOf(activeSlot)
+            }
+            val editor = kp.edit()
+            targetSlots.forEach { slot ->
+                editor
+                    .putString(KeyPositionManager.fpsTriggerKey(targetPackage, slot), triggerKey)
+                    .putFloat(KeyPositionManager.fpsSensXKey(targetPackage, slot), parsedSensX)
+                    .putFloat(KeyPositionManager.fpsSensYKey(targetPackage, slot), parsedSensY)
+                    .putBoolean(KeyPositionManager.slotKey(targetPackage, "fps_invert_x", slot), invX)
+                    .putBoolean(KeyPositionManager.slotKey(targetPackage, "fps_invert_y", slot), invY)
+                    .putBoolean(KeyPositionManager.slotKey(targetPackage, "fps_ads_enabled", slot), adsEnabled)
+                    .putString(KeyPositionManager.slotKey(targetPackage, "fps_ads_key", slot), adsKey)
+                    .putInt(KeyPositionManager.slotKey(targetPackage, "fps_ads_mode", slot), adsMode)
+                    .putFloat(KeyPositionManager.slotKey(targetPackage, "fps_ads_sens_x", slot), parsedAdsX)
+                    .putFloat(KeyPositionManager.slotKey(targetPackage, "fps_ads_sens_y", slot), parsedAdsY)
+                    .putBoolean(KeyPositionManager.slotKey(targetPackage, "fps_fire_y_enabled", slot), fireYEnabled)
+                    .putFloat(KeyPositionManager.slotKey(targetPackage, "fps_fire_sens_y", slot), parsedFireY)
+                    .putBoolean(KeyPositionManager.slotKey(targetPackage, "fps_idle_recenter", slot), idleRecenter)
+                    .putInt(KeyPositionManager.slotKey(targetPackage, "fps_idle_recenter_ms", slot), parsedIdleMs)
+                    .putBoolean(KeyPositionManager.fpsResistanceOffKey(targetPackage, slot), !resXOn)
+                    .putFloat(KeyPositionManager.fpsResistanceKey(targetPackage, slot), parsedResX)
+                    .putBoolean(KeyPositionManager.fpsResistanceOffYKey(targetPackage, slot), !resYOn)
+                    .putFloat(KeyPositionManager.fpsResistanceYKey(targetPackage, slot), parsedResY)
+                    .putInt(KeyPositionManager.fpsEdgeResetModeKey(targetPackage, slot), edgeMode)
+                    .putInt(KeyPositionManager.fpsCursorRestoreModeKey(targetPackage, slot), restoreMode)
+            }
+            editor.apply()
             AppPreferences.setFpsOnlyCrosshair(this, targetPackage, fpsOnlyCrosshair)
             updateCrosshairVisibility()
             pushProfileToEngine()

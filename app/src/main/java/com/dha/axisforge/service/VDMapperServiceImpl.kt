@@ -885,7 +885,7 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
                 releaseVirtualMouseIfDown()
                 if (profile.fpsCamera.enabled && profile.fpsCamera.idleRecenterEnabled) {
                     handler.removeCallbacks(idleRecenterRunnable)
-                    handler.postDelayed(idleRecenterRunnable, 120L)
+                    handler.postDelayed(idleRecenterRunnable, profile.fpsCamera.idleRecenterDelayMs.coerceIn(50, 5000).toLong())
                 }
             }
         }
@@ -1102,7 +1102,7 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
         ensureAimDown()
         if (cfg.idleRecenterEnabled) {
             handler.removeCallbacks(idleRecenterRunnable)
-            handler.postDelayed(idleRecenterRunnable, 120L)
+            handler.postDelayed(idleRecenterRunnable, cfg.idleRecenterDelayMs.coerceIn(50, 5000).toLong())
         }
 
         val fireActive = pressedKeys.contains("BTN_LEFT")

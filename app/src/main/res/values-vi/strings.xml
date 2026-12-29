@@ -68,6 +68,7 @@
     <string name="fps_ads_mode_toggle">Bật/Tắt</string>
     <string name="fps_ads_sens_x">ADS Sens X</string>
     <string name="fps_ads_sens_y">ADS Sens Y</string>
+    <string name="fps_apply_all_mappings">Áp dụng cho toàn bộ mapping</string>
     <string name="fps_behavior_section">Hành vi</string>
     <string name="fps_cursor_restore_center">Trung tâm màn hình</string>
     <string name="fps_cursor_restore_last">Vị trí cuối cùng</string>
@@ -76,10 +77,14 @@
     <string name="fps_fire_y_enable">Tăng nhạy Y khi bắn (Dual-State Y)</string>
     <string name="fps_fire_y_hint">Dùng độ nhạy Y riêng và nới kháng nhạy Y khi giữ chuột trái bắn</string>
     <string name="fps_idle_recenter">Tự về tâm khi dừng chuột</string>
-    <string name="fps_idle_recenter_hint">Tự đưa điểm chạm về tâm sau 120 ms dừng chuột (không chạy khi đang bắn)</string>
+    <string name="fps_idle_recenter_hint">Tự đưa điểm chạm về tâm sau thời gian chờ (không chạy khi đang bắn)</string>
+    <string name="fps_idle_recenter_sec">Thời gian dừng (giây)</string>
     <string name="fps_only_crosshair">Ẩn tâm ngắm ngoài FPS Look</string>
     <string name="fps_resistance_section">Kháng nhạy</string>
     <string name="fps_sens_section">Độ nhạy</string>
+    <string name="fps_tab_aim">Ngắm</string>
+    <string name="fps_tab_behavior">Hành vi</string>
+    <string name="fps_tab_resistance">Kháng nhạy</string>
     <string name="fps_trigger_section">Kích hoạt &amp; kích thước</string>
     <string name="game_color_settings">Chỉnh màu</string>
     <string name="game_remove_confirm">Xóa \"%1$s\"?</string>

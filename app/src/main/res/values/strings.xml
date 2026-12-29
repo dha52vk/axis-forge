@@ -73,6 +73,7 @@
     <string name="fps_ads_mode_toggle">Toggle</string>
     <string name="fps_ads_sens_x">ADS Sens X</string>
     <string name="fps_ads_sens_y">ADS Sens Y</string>
+    <string name="fps_apply_all_mappings">Apply to all mappings</string>
     <string name="fps_behavior_section">Behavior</string>
     <string name="fps_cursor_restore_center">Screen center</string>
     <string name="fps_cursor_restore_last">Last hidden position</string>
@@ -81,10 +82,14 @@
     <string name="fps_fire_y_enable">Fire Y boost (Dual-State Y)</string>
     <string name="fps_fire_y_hint">Uses Fire Sens Y and relaxes Y resistance while holding Left Click</string>
     <string name="fps_idle_recenter">Idle auto-recenter</string>
-    <string name="fps_idle_recenter_hint">Recenters aim after 120 ms idle when not firing</string>
+    <string name="fps_idle_recenter_hint">Recenters aim after idle delay when not firing</string>
+    <string name="fps_idle_recenter_sec">Idle delay (s)</string>
     <string name="fps_only_crosshair">Hide crosshair outside FPS Look</string>
     <string name="fps_resistance_section">Resistance</string>
     <string name="fps_sens_section">Sensitivity</string>
+    <string name="fps_tab_aim">Aim</string>
+    <string name="fps_tab_behavior">Behavior</string>
+    <string name="fps_tab_resistance">Resistance</string>
     <string name="fps_trigger_section">Trigger &amp; size</string>
     <string name="game_color_settings">Game colors</string>
     <string name="game_remove_confirm">Remove \"%1$s\"?</string>

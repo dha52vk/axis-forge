@@ -104,6 +104,7 @@ data class FpsCameraConfig(
     val adsSensitivityX: Float = 0.6f,
     val adsSensitivityY: Float = 0.6f,
     val idleRecenterEnabled: Boolean = false,
+    val idleRecenterDelayMs: Int = 120,
     val fireSensYEnabled: Boolean = false,
     val fireSensitivityY: Float = 1.5f,
     val displayDensityDpi: Int = 0
@@ -134,6 +135,7 @@ data class FpsCameraConfig(
         put("adsSensitivityX", adsSensitivityX.toDouble())
         put("adsSensitivityY", adsSensitivityY.toDouble())
         put("idleRecenterEnabled", idleRecenterEnabled)
+        put("idleRecenterDelayMs", idleRecenterDelayMs)
         put("fireSensYEnabled", fireSensYEnabled)
         put("fireSensitivityY", fireSensitivityY.toDouble())
         put("displayDensityDpi", displayDensityDpi)
@@ -163,6 +165,7 @@ data class FpsCameraConfig(
         dest.writeFloat(adsSensitivityX)
         dest.writeFloat(adsSensitivityY)
         dest.writeInt(if (idleRecenterEnabled) 1 else 0)
+        dest.writeInt(idleRecenterDelayMs)
         dest.writeInt(if (fireSensYEnabled) 1 else 0)
         dest.writeFloat(fireSensitivityY)
         dest.writeInt(displayDensityDpi)
@@ -201,6 +204,7 @@ data class FpsCameraConfig(
                 adsSensitivityX = json.optDouble("adsSensitivityX", 0.6).toFloat(),
                 adsSensitivityY = json.optDouble("adsSensitivityY", 0.6).toFloat(),
                 idleRecenterEnabled = json.optBoolean("idleRecenterEnabled", false),
+                idleRecenterDelayMs = json.optInt("idleRecenterDelayMs", 120).coerceIn(50, 5000),
                 fireSensYEnabled = json.optBoolean("fireSensYEnabled", false),
                 fireSensitivityY = json.optDouble("fireSensitivityY", 1.5).toFloat(),
                 displayDensityDpi = json.optInt("displayDensityDpi", 0)
@@ -231,6 +235,7 @@ data class FpsCameraConfig(
                 adsSensitivityX = source.readFloat(),
                 adsSensitivityY = source.readFloat(),
                 idleRecenterEnabled = source.readInt() != 0,
+                idleRecenterDelayMs = source.readInt().coerceIn(50, 5000),
                 fireSensYEnabled = source.readInt() != 0,
                 fireSensitivityY = source.readFloat(),
                 displayDensityDpi = source.readInt()
