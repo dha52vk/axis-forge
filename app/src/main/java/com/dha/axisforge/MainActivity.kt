@@ -2062,6 +2062,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
     private fun showMissingPermissionsDialog(entry: GameEntry) {
         val v = layoutInflater.inflate(R.layout.dialog_missing_permissions, null)
         val dialog = AlertDialog.Builder(this).setView(v).create()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
         val container = v.findViewById<LinearLayout>(R.id.missingPermContainer)
         val miuiBox = v.findViewById<View>(R.id.miuiWarningBox)
         if (Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true) ||
@@ -2266,6 +2267,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
     private fun showExportMappingsDialog(pkg: String) {
         val v = layoutInflater.inflate(R.layout.dialog_export_mappings, null)
         val dialog = AlertDialog.Builder(this).setView(v).create()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
         val list = v.findViewById<LinearLayout>(R.id.exportMappingList)
         v.findViewById<TextView>(R.id.exportMappingTitle).setText(R.string.select_mappings_to_export)
         val count = AppPreferences.getSlotCount(this, pkg)
@@ -2310,6 +2312,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         }
         val v = layoutInflater.inflate(R.layout.dialog_export_mappings, null)
         val dialog = AlertDialog.Builder(this).setView(v).create()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
         val list = v.findViewById<LinearLayout>(R.id.exportMappingList)
         v.findViewById<TextView>(R.id.exportMappingTitle).setText(R.string.select_mappings_to_import)
         v.findViewById<Button>(R.id.exportMappingConfirm).setText(R.string.import_setting)
@@ -2372,6 +2375,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
     private fun showResolutionPickerDialog(pkg: String) {
         val v = layoutInflater.inflate(R.layout.dialog_resolution_picker, null)
         val dialog = AlertDialog.Builder(this).setView(v).create()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
         val group = v.findViewById<RadioGroup>(R.id.resolutionOptions)
         val current = AppPreferences.getResolutionPreset(this, pkg)
         val presets = mutableListOf<ResolutionPreset?>().apply {
@@ -2381,28 +2385,50 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
             add(ResolutionPreset(1920, 1080, 420))
             addAll(AppPreferences.loadCustomResolutions(this@MainActivity))
         }
+        var selectedIdx = presets.indexOfFirst { it == current }.coerceAtLeast(0)
+        val rowViews = mutableListOf<TextView>()
+        val monoType = android.graphics.Typeface.MONOSPACE
+        val mediumType = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        fun refreshRows() {
+            rowViews.forEachIndexed { idx, tv ->
+                val active = idx == selectedIdx
+                tv.setBackgroundResource(if (active) R.drawable.bg_af_slot_active else R.drawable.bg_af_btn)
+                tv.setTextColor(ContextCompat.getColor(this, if (active) R.color.af_accent else R.color.af_text))
+            }
+        }
         presets.forEachIndexed { idx, p ->
-            val rb = RadioButton(this).apply {
-                id = View.generateViewId()
+            val tv = TextView(this).apply {
                 text = if (p == null) getString(R.string.default_option)
                 else getString(R.string.resolution_option_format, p.width, p.height, p.density)
-                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.vdm_text))
-                tag = idx
-                isChecked = (p == current)
+                textSize = 13f
+                typeface = if (p == null) mediumType else monoType
+                fontFeatureSettings = "tnum"
+                gravity = Gravity.CENTER_VERTICAL or Gravity.START
+                setPadding(dp(12), 0, dp(12), 0)
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    dp(40)
+                ).apply { bottomMargin = dp(6) }
+                setOnClickListener {
+                    selectedIdx = idx
+                    refreshRows()
+                }
             }
-            group.addView(rb)
+            rowViews.add(tv)
+            group.addView(tv)
         }
+        refreshRows()
         v.findViewById<View>(R.id.btnCancel).setOnClickListener { dialog.dismiss() }
         v.findViewById<View>(R.id.btnAdd).setOnClickListener {
             dialog.dismiss()
             showAddResolutionDialog(pkg)
         }
         v.findViewById<View>(R.id.btnDelete).setOnClickListener {
-            val rb = group.findViewById<RadioButton>(group.checkedRadioButtonId)
-            val idx = rb?.tag as? Int ?: return@setOnClickListener
-            if (idx >= 4) {
+            if (selectedIdx >= 4) {
                 val custom = AppPreferences.loadCustomResolutions(this)
-                val customIdx = idx - 4
+                val customIdx = selectedIdx - 4
                 if (customIdx in custom.indices) {
                     custom.removeAt(customIdx)
                     AppPreferences.saveCustomResolutions(this, custom)
@@ -2413,9 +2439,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
             }
         }
         v.findViewById<View>(R.id.btnSave).setOnClickListener {
-            val rb = group.findViewById<RadioButton>(group.checkedRadioButtonId)
-            val idx = rb?.tag as? Int ?: 0
-            val chosen = presets.getOrNull(idx)
+            val chosen = presets.getOrNull(selectedIdx)
             AppPreferences.setResolutionPreset(this, pkg, chosen)
             if (chosen == null) {
                 Toast.makeText(this, R.string.resolution_set_default, Toast.LENGTH_SHORT).show()
@@ -2434,6 +2458,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
     private fun showAddResolutionDialog(pkg: String) {
         val v = layoutInflater.inflate(R.layout.dialog_resolution, null)
         val dialog = AlertDialog.Builder(this).setView(v).create()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
 
         val resPresetGroup = v.findViewById<GridLayout>(R.id.resolutionPresetGroup)
         val customResFields = v.findViewById<View>(R.id.customResolutionFields)
@@ -2566,12 +2591,16 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
             getString(R.string.texture_detail_extremely_low)
         )
 
+        val scaleSteps = intArrayOf(30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 100)
+        fun nearestScaleIdx(pct: Int): Int =
+            scaleSteps.indices.minByOrNull { kotlin.math.abs(scaleSteps[it] - pct) } ?: scaleSteps.lastIndex
+
         swEnabled.isChecked = cur.enabled
-        seekScale.max = 90
-        seekScale.progress = (cur.resolutionScalePercent - 10).coerceIn(0, 90)
-        tvScale.text = getString(R.string.resolution_scale_value, cur.resolutionScalePercent.coerceIn(10, 100))
+        seekScale.max = scaleSteps.lastIndex
+        seekScale.progress = nearestScaleIdx(cur.resolutionScalePercent)
+        tvScale.text = getString(R.string.resolution_scale_value, scaleSteps[seekScale.progress])
         seekScale.setOnSeekBarChangeListener(simpleSeekListener { p ->
-            tvScale.text = getString(R.string.resolution_scale_value, 10 + p)
+            tvScale.text = getString(R.string.resolution_scale_value, scaleSteps[p.coerceIn(0, scaleSteps.lastIndex)])
         })
 
         seekLod.max = 4
@@ -2600,22 +2629,26 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         v.findViewById<View>(R.id.btnSave).setOnClickListener {
             val s = TextureSettings(
                 enabled = swEnabled.isChecked,
-                resolutionScalePercent = 10 + seekScale.progress,
+                resolutionScalePercent = scaleSteps[seekScale.progress.coerceIn(0, scaleSteps.lastIndex)],
                 lodLevel = seekLod.progress,
                 sharpPixels = swSharp.isChecked,
                 hardDistanceSteps = swHard.isChecked
             )
             AppPreferences.setTextureSettings(this, pkg, s)
             lifecycleScope.launch {
-                val ok = withContext(Dispatchers.IO) {
+                val msgRes = withContext(Dispatchers.IO) {
                     val svc = ShizukuServiceManager.awaitService(this@MainActivity, 2500L)
-                    if (svc == null) false
-                    else AngleTextureManager.apply(this@MainActivity, pkg, s)
+                    if (svc == null) R.string.shizuku_not_connected
+                    else when (AngleTextureManager.applyDetailed(this@MainActivity, pkg, s)) {
+                        AngleTextureManager.ApplyResult.OK -> R.string.texture_settings_saved
+                        AngleTextureManager.ApplyResult.DOWNSCALE_FAILED -> R.string.texture_apply_downscale_failed
+                        AngleTextureManager.ApplyResult.ANGLE_FAILED -> R.string.texture_apply_angle_failed
+                    }
                 }
                 Toast.makeText(
                     this@MainActivity,
-                    if (ok) R.string.texture_settings_saved else R.string.shizuku_not_connected,
-                    Toast.LENGTH_SHORT
+                    msgRes,
+                    if (msgRes == R.string.texture_settings_saved) Toast.LENGTH_SHORT else Toast.LENGTH_LONG
                 ).show()
             }
             dialog.dismiss()

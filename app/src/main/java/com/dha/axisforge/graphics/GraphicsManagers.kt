@@ -95,11 +95,16 @@ object AngleTextureManager {
         }
     }
 
-    fun apply(context: Context, pkg: String, settings: TextureSettings): Boolean {
+    enum class ApplyResult { OK, ANGLE_FAILED, DOWNSCALE_FAILED }
+
+    fun apply(context: Context, pkg: String, settings: TextureSettings): Boolean =
+        applyDetailed(context, pkg, settings) == ApplyResult.OK
+
+    fun applyDetailed(context: Context, pkg: String, settings: TextureSettings): ApplyResult {
         if (!settings.enabled) {
-            return restore(context, pkg)
+            return if (restore(context, pkg)) ApplyResult.OK else ApplyResult.ANGLE_FAILED
         }
-        if (!isValidPackageName(pkg)) return false
+        if (!isValidPackageName(pkg)) return ApplyResult.ANGLE_FAILED
         val prefs = AppPreferences.resolutionPrefs(context)
 
         // 1. Apply ANGLE texture/filter overrides using exact 1:1 feature names and ':' separator (kn.smali)
@@ -149,10 +154,10 @@ object AngleTextureManager {
         }
 
         // 2. Apply game resolution downscale with exact 1:1 fallback chain (kn.smali)
-        val scalePercent = settings.resolutionScalePercent.coerceIn(10, 100)
+        val scalePercent = settings.resolutionScalePercent.coerceIn(30, 100)
         val scaleKey = "game_downscale_applied_$pkg"
         var downscaleOk = true
-        if (scalePercent == 100) {
+        if (scalePercent >= 100) {
             if (prefs.getBoolean(scaleKey, false)) {
                 val cmd = "(cmd game reset ${shellEscape(pkg)} >/dev/null 2>&1 || cmd game downscale disable ${shellEscape(pkg)} >/dev/null 2>&1) && echo VDM_GAME_DOWNSCALE_OK"
                 val out = ShizukuServiceManager.executeShell(cmd)
@@ -160,7 +165,8 @@ object AngleTextureManager {
                 if (downscaleOk) prefs.edit().remove(scaleKey).commit()
             }
         } else {
-            val scaleStr = String.format(Locale.US, "%.2f", scalePercent / 100f)
+            val snapped = ((scalePercent + 2) / 5 * 5).coerceIn(30, 90)
+            val scaleStr = String.format(Locale.US, "%.2f", snapped / 100f)
                 .trimEnd('0')
                 .trimEnd('.')
             val escapedPkg = shellEscape(pkg)
@@ -173,7 +179,11 @@ object AngleTextureManager {
             if (downscaleOk) prefs.edit().putBoolean(scaleKey, true).commit()
         }
 
-        return angleOk && downscaleOk
+        return when {
+            angleOk && downscaleOk -> ApplyResult.OK
+            !downscaleOk -> ApplyResult.DOWNSCALE_FAILED
+            else -> ApplyResult.ANGLE_FAILED
+        }
     }
 
     fun restore(context: Context, targetPkg: String? = null): Boolean {

@@ -332,6 +332,8 @@ Cao: Nặng hơn"</string>
     <string name="texture_lod_option_off">%1$s · %2$s</string>
     <string name="texture_lod_unsupported">Thiết bị này không hỗ trợ tùy chỉnh texture qua ANGLE</string>
     <string name="texture_manual_restart_hint">Đóng hẳn game trước khi Khởi chạy để áp dụng LOD. App sẽ không tự khởi động lại game.</string>
+    <string name="texture_apply_angle_failed">Đã lưu, nhưng ROM chặn lệnh ANGLE (thử Root hoặc bật Tắt giám sát quyền)</string>
+    <string name="texture_apply_downscale_failed">Đã lưu, nhưng máy/ROM không hỗ trợ giảm độ phân giải game (cmd game)</string>
     <string name="texture_settings_saved">Đã lưu thiết lập texture</string>
     <string name="theme_dark">Tối</string>
     <string name="theme_light">Sáng</string>
