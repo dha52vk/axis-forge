@@ -5608,6 +5608,7 @@ class FloatingOverlayService : Service() {
     private fun showCrosshairDialog() {
         val ctx = dialogContext()
         val loc = localizedContext()
+        val mediumType = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         val cur = AppPreferences.loadCrosshair(this, targetPackage)
         var dotOn = cur.dotEnabled
         var lineOn = cur.lineEnabled
@@ -5620,49 +5621,97 @@ class FloatingOverlayService : Service() {
 
         val root = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            background = makeCardBg(BG_SURFACE, 12, STROKE_SUBTLE, 1)
-            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = makeCardBg(BG_SURFACE, 0, STROKE_SUBTLE, 1)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
         }
         val dlg = AlertDialog.Builder(ctx).setView(root).create()
         dlg.window?.setBackgroundDrawableResource(android.R.color.transparent)
 
-        // Borderless typographic header with bottom hairline
+        val tabShape = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        val tabColorPos = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }
+        var activeTab = 0
+        val tabBtns = mutableListOf<TextView>()
+        val tabBar = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = makeCardBg(BG_ELEVATED, 0, STROKE_SUBTLE, 1)
+            layoutParams = LinearLayout.LayoutParams(0, dp(32), 1f)
+        }
+        fun refreshTabs() {
+            tabBtns.forEachIndexed { i, tv ->
+                val sel = i == activeTab
+                tv.setTextColor(if (sel) ACCENT_PRIMARY else TEXT_MUTED)
+                tv.background = if (sel) makeCardBg(0x26D9923B.toInt(), 0, ACCENT_FORGE, 1) else null
+            }
+            tabShape.visibility = if (activeTab == 0) View.VISIBLE else View.GONE
+            tabColorPos.visibility = if (activeTab == 1) View.VISIBLE else View.GONE
+        }
+        listOf(
+            loc.getString(R.string.crosshair_tab_shape),
+            loc.getString(R.string.crosshair_tab_color_pos)
+        ).forEachIndexed { i, label ->
+            if (i > 0) {
+                tabBar.addView(View(ctx).apply {
+                    setBackgroundColor(STROKE_SUBTLE)
+                    layoutParams = LinearLayout.LayoutParams(dp(1), LinearLayout.LayoutParams.MATCH_PARENT)
+                })
+            }
+            val tv = TextView(ctx).apply {
+                text = label
+                textSize = 12f
+                typeface = mediumType
+                gravity = Gravity.CENTER
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(dp(4), 0, dp(4), 0)
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
+                setOnClickListener {
+                    activeTab = i
+                    refreshTabs()
+                }
+            }
+            tabBtns.add(tv)
+            tabBar.addView(tv)
+        }
+        refreshTabs()
+
+        // Borderless typographic header + inline 2-tab bar + close icon + 1dp hairline
         val header = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, 0, 0, dp(8))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(44)
-            )
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44))
         }
         header.addView(TextView(ctx).apply {
             text = loc.getString(R.string.btn_crosshair)
             setTextColor(TEXT_PRIMARY)
             textSize = 16f
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            typeface = mediumType
+            maxLines = 1
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { marginEnd = dp(12) }
         })
+        header.addView(tabBar)
         header.addView(ImageView(ctx).apply {
             setImageResource(R.drawable.ic_af_close)
             setColorFilter(TEXT_MUTED)
             setPadding(dp(8), dp(8), dp(8), dp(8))
             contentDescription = loc.getString(R.string.close)
-            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
+            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginStart = dp(8) }
             setOnClickListener { dlg.dismiss() }
         })
         root.addView(header)
-        root.addView(
-            View(ctx).apply {
-                setBackgroundColor(STROKE_SUBTLE)
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    dp(1)
-                ).apply { bottomMargin = dp(12) }
-            }
-        )
+        root.addView(View(ctx).apply {
+            setBackgroundColor(STROKE_SUBTLE)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1))
+                .apply { bottomMargin = dp(8) }
+        })
 
-        // Live 1:1 true-size preview canvas using exact OverlayKeyView.drawCrosshair
+        // Pinned live 1:1 true-size preview canvas (always visible across both tabs)
         val previewPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         val previewDensity = this@FloatingOverlayService.resources.displayMetrics.density
         val previewBox = object : View(ctx) {
@@ -5690,121 +5739,82 @@ class FloatingOverlayService : Service() {
             }
         }.apply {
             background = makeCardBg(BG_ELEVATED, 0, STROKE_SUBTLE, 1)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(120)
-            ).apply { bottomMargin = dp(12) }
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(96))
+                .apply { bottomMargin = dp(8) }
         }
         root.addView(previewBox)
 
-        val body = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-
-        // Style 3-pill toggle row (Dot · Line · Outline)
-        body.addView(makeSectionHeader(ctx, "Style"))
-        val styleRow = LinearLayout(ctx).apply {
+        // === TAB 0: SHAPE (Style strip + 4 dimension sliders) ===
+        val styleStrip = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(8) }
+            background = makeCardBg(BG_ELEVATED, 0, STROKE_SUBTLE, 1)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(36))
+                .apply { bottomMargin = dp(8) }
         }
-        lateinit var btnDot: Button
-        lateinit var btnLine: Button
-        lateinit var btnOut: Button
+        lateinit var btnDot: TextView
+        lateinit var btnLine: TextView
+        lateinit var btnOut: TextView
         fun refreshStyleButtons() {
-            listOf(btnDot to dotOn, btnLine to lineOn, btnOut to outOn).forEach { (b, active) ->
-                b.background = makeCardBg(
-                    if (active) ACCENT_PRIMARY else BG_ELEVATED,
-                    8,
-                    if (active) ACCENT_FORGE else STROKE_SUBTLE,
-                    1
-                )
+            listOf(btnDot to dotOn, btnLine to lineOn, btnOut to outOn).forEach { (tv, active) ->
+                tv.setTextColor(if (active) ACCENT_PRIMARY else TEXT_MUTED)
+                tv.background = if (active) makeCardBg(0x26D9923B.toInt(), 0, ACCENT_FORGE, 1) else null
             }
         }
-        fun makeStylePill(labelRes: Int, marginStartDp: Int, onToggle: () -> Unit): Button = Button(ctx).apply {
+        fun makeStyleToggle(labelRes: Int, onToggle: () -> Unit): TextView = TextView(ctx).apply {
             text = loc.getString(labelRes)
             textSize = 12f
-            typeface = Typeface.DEFAULT_BOLD
-            isAllCaps = false
-            setTextColor(Color.WHITE)
-            stateListAnimator = null
-            setPadding(0, 0, 0, 0)
-            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply {
-                if (marginStartDp > 0) marginStart = dp(marginStartDp)
-            }
+            typeface = mediumType
+            gravity = Gravity.CENTER
+            isClickable = true
+            isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
             setOnClickListener {
                 onToggle()
                 refreshStyleButtons()
                 previewBox.invalidate()
             }
         }
-        btnDot = makeStylePill(R.string.crosshair_dot, 0) { dotOn = !dotOn }
-        btnLine = makeStylePill(R.string.crosshair_line, 6) { lineOn = !lineOn }
-        btnOut = makeStylePill(R.string.crosshair_outline, 6) { outOn = !outOn }
+        btnDot = makeStyleToggle(R.string.crosshair_dot) { dotOn = !dotOn }
+        btnLine = makeStyleToggle(R.string.crosshair_line) { lineOn = !lineOn }
+        btnOut = makeStyleToggle(R.string.crosshair_outline) { outOn = !outOn }
         refreshStyleButtons()
-        styleRow.addView(btnDot)
-        styleRow.addView(btnLine)
-        styleRow.addView(btnOut)
-        body.addView(styleRow)
+        styleStrip.addView(btnDot)
+        styleStrip.addView(View(ctx).apply {
+            setBackgroundColor(STROKE_SUBTLE)
+            layoutParams = LinearLayout.LayoutParams(dp(1), LinearLayout.LayoutParams.MATCH_PARENT)
+        })
+        styleStrip.addView(btnLine)
+        styleStrip.addView(View(ctx).apply {
+            setBackgroundColor(STROKE_SUBTLE)
+            layoutParams = LinearLayout.LayoutParams(dp(1), LinearLayout.LayoutParams.MATCH_PARENT)
+        })
+        styleStrip.addView(btnOut)
+        tabShape.addView(styleStrip)
 
-        // Color swatches
-        body.addView(makeSectionHeader(ctx, "Color"))
-        val palette = intArrayOf(Color.WHITE, Color.GREEN, Color.RED, Color.CYAN, Color.YELLOW, Color.MAGENTA)
-        val swatchViews = mutableListOf<Pair<Int, View>>()
-        val colorRow = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(4), 0, dp(8))
-        }
-        fun refreshSwatches() {
-            swatchViews.forEach { (c, v) ->
-                v.background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(c)
-                    setStroke(dp(if (c == chosenColor) 3 else 1), if (c == chosenColor) ACCENT_FORGE else STROKE_SUBTLE)
-                }
-            }
-        }
-        palette.forEach { c ->
-            val v = View(ctx).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(10) }
-                setOnClickListener {
-                    chosenColor = c
-                    refreshSwatches()
-                    previewBox.invalidate()
-                }
-            }
-            swatchViews.add(c to v)
-            colorRow.addView(v)
-        }
-        refreshSwatches()
-        body.addView(colorRow)
-
-        // Dimensions sliders with live readouts
         fun addDimSlider(labelRes: Int, maxVal: Int, initialProgress: Int, format: (Int) -> String, onUpdate: (Int) -> Unit) {
             val row = LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(4) }
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                    .apply { topMargin = dp(4) }
             }
             val valTv = TextView(ctx).apply {
                 text = format(initialProgress)
-                setTextColor(ACCENT_FORGE)
+                setTextColor(ACCENT_PRIMARY)
                 textSize = 12f
-                typeface = Typeface.DEFAULT_BOLD
+                typeface = Typeface.MONOSPACE
                 fontFeatureSettings = "tnum"
             }
             row.addView(TextView(ctx).apply {
                 text = loc.getString(labelRes)
-                setTextColor(Color.WHITE)
-                textSize = 12.5f
+                setTextColor(TEXT_PRIMARY)
+                textSize = 13f
+                typeface = mediumType
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             })
             row.addView(valTv)
-            body.addView(row)
-            body.addView(SeekBar(ctx).apply {
+            tabShape.addView(row)
+            tabShape.addView(SeekBar(ctx).apply {
                 max = maxVal
                 progress = initialProgress
                 setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -5818,22 +5828,60 @@ class FloatingOverlayService : Service() {
                 })
             })
         }
-
-        body.addView(makeSectionHeader(ctx, "Dimensions"))
         addDimSlider(R.string.crosshair_thickness, 29, (thickVal - 1).coerceIn(0, 29), { "${1 + it}" }) { thickVal = 1 + it }
         addDimSlider(R.string.crosshair_line_size, 99, (sizeVal - 1).coerceIn(0, 99), { "${1 + it}" }) { sizeVal = 1 + it }
         addDimSlider(R.string.crosshair_line_offset, 100, offVal.coerceIn(0, 100), { "$it" }) { offVal = it }
         addDimSlider(R.string.crosshair_outline_size, 199, (outerVal - 1).coerceIn(0, 199), { "${1 + it}" }) { outerVal = 1 + it }
 
-        // Position
-        body.addView(makeSectionHeader(ctx, "Position"))
+        // === TAB 1: COLOR & POSITION ===
+        tabColorPos.addView(TextView(ctx).apply {
+            text = loc.getString(R.string.crosshair_color_label)
+            setTextColor(TEXT_MUTED)
+            textSize = 12f
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { bottomMargin = dp(6) }
+        })
+        val palette = intArrayOf(Color.WHITE, Color.GREEN, Color.RED, Color.CYAN, Color.YELLOW, Color.MAGENTA)
+        val swatchViews = mutableListOf<Pair<Int, View>>()
+        val colorRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { bottomMargin = dp(12) }
+        }
+        fun refreshSwatches() {
+            swatchViews.forEach { (c, v) ->
+                v.background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 0f
+                    setColor(c)
+                    setStroke(dp(if (c == chosenColor) 2 else 1), if (c == chosenColor) ACCENT_PRIMARY else STROKE_SUBTLE)
+                }
+            }
+        }
+        palette.forEachIndexed { idx, c ->
+            val v = View(ctx).apply {
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(0, dp(32), 1f).apply {
+                    if (idx > 0) marginStart = dp(6)
+                }
+                setOnClickListener {
+                    chosenColor = c
+                    refreshSwatches()
+                    previewBox.invalidate()
+                }
+            }
+            swatchViews.add(c to v)
+            colorRow.addView(v)
+        }
+        refreshSwatches()
+        tabColorPos.addView(colorRow)
+
         val posInputsRow = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             visibility = if (cur.customPosition) View.VISIBLE else View.GONE
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(4) }
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = dp(6) }
         }
         val etPosX = makeStyledInput(
             ctx,
@@ -5841,7 +5889,9 @@ class FloatingOverlayService : Service() {
             "X (0.0 – 1.0)",
             InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
         ).apply {
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+            typeface = Typeface.MONOSPACE
+            fontFeatureSettings = "tnum"
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(4) }
         }
         val etPosY = makeStyledInput(
             ctx,
@@ -5849,7 +5899,9 @@ class FloatingOverlayService : Service() {
             "Y (0.0 – 1.0)",
             InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
         ).apply {
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(6) }
+            typeface = Typeface.MONOSPACE
+            fontFeatureSettings = "tnum"
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(4) }
         }
         posInputsRow.addView(etPosX)
         posInputsRow.addView(etPosY)
@@ -5857,9 +5909,14 @@ class FloatingOverlayService : Service() {
         val swCustom = makeDarkroomToggleRow(ctx, loc.getString(R.string.crosshair_custom_position), cur.customPosition) { checked ->
             posInputsRow.visibility = if (checked) View.VISIBLE else View.GONE
         }
-        body.addView(swCustom.view)
-        body.addView(posInputsRow)
+        tabColorPos.addView(swCustom.view)
+        tabColorPos.addView(posInputsRow)
 
+        val body = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(tabShape)
+            addView(tabColorPos)
+        }
         val scroll = ScrollView(ctx).apply {
             isVerticalScrollBarEnabled = false
             addView(body)
@@ -5869,17 +5926,15 @@ class FloatingOverlayService : Service() {
         // Footer
         val footer = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(12) }
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = dp(12) }
         }
-        footer.addView(makePillButton(ctx, loc.getString(R.string.cancel), BG_SECONDARY, heightDp = 44) {
+        footer.addView(makePillButton(ctx, loc.getString(R.string.cancel), BG_SECONDARY, heightDp = 40, radiusDp = 0) {
             dlg.dismiss()
         }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(6) }
+            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(4) }
         })
-        footer.addView(makePillButton(ctx, loc.getString(R.string.save), ACCENT_PRIMARY, heightDp = 44) {
+        footer.addView(makePillButton(ctx, loc.getString(R.string.save), ACCENT_PRIMARY, heightDp = 40, radiusDp = 0) {
             AppPreferences.saveCrosshair(
                 this, targetPackage,
                 cur.copy(
@@ -5899,10 +5954,10 @@ class FloatingOverlayService : Service() {
             setupCrosshairOverlay()
             dlg.dismiss()
         }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(6) }
+            setTextColor(ACCENT_INK)
+            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4) }
         })
         root.addView(footer)
-
         showManagedDialog(dlg)
     }
 

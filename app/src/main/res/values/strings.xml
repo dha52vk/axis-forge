@@ -24,6 +24,7 @@
     <string name="color_saturation">Saturation</string>
     <string name="color_settings_button">Colors</string>
     <string name="color_settings_saved">Color settings saved</string>
+    <string name="crosshair_color_label">Color</string>
     <string name="crosshair_custom_position">Custom position</string>
     <string name="crosshair_dot">Dot</string>
     <string name="crosshair_line">Line</string>
@@ -31,6 +32,8 @@
     <string name="crosshair_line_size">Line size</string>
     <string name="crosshair_outline">Outline</string>
     <string name="crosshair_outline_size">Outer size</string>
+    <string name="crosshair_tab_color_pos">Color &amp; pos</string>
+    <string name="crosshair_tab_shape">Shape</string>
     <string name="crosshair_thickness">Thickness</string>
     <string name="cursor_area_limit">cursor area limit</string>
     <string name="cursor_title">Cursor</string>

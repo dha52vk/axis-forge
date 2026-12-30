@@ -22,6 +22,7 @@
     <string name="color_saturation">Độ bão hòa</string>
     <string name="color_settings_button">Chỉnh màu</string>
     <string name="color_settings_saved">Đã lưu thiết lập màu</string>
+    <string name="crosshair_color_label">Màu sắc</string>
     <string name="crosshair_custom_position">Vị trí tùy chỉnh</string>
     <string name="crosshair_dot">Dot</string>
     <string name="crosshair_line">Line</string>
@@ -29,6 +30,8 @@
     <string name="crosshair_line_size">Độ dài line</string>
     <string name="crosshair_outline">Outline</string>
     <string name="crosshair_outline_size">Cỡ Outline</string>
+    <string name="crosshair_tab_color_pos">Màu &amp; vị trí</string>
+    <string name="crosshair_tab_shape">Hình dạng</string>
     <string name="crosshair_thickness">Độ dày</string>
     <string name="cursor_area_limit">Giới hạn vùng con trỏ</string>
     <string name="cursor_title">Con trỏ</string>

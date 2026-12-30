@@ -119,11 +119,11 @@ class OverlayKeyView(context: Context) : FrameLayout(context) {
         strokeWidth = 1.5f * density
     }
     private val resizeFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF4CAF50.toInt()
+        color = 0xF0221F1C.toInt()
         style = Paint.Style.FILL
     }
     private val resizeStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
+        color = 0xFFD9923B.toInt()
         style = Paint.Style.STROKE
         strokeWidth = 1.5f * density
     }
@@ -177,7 +177,7 @@ class OverlayKeyView(context: Context) : FrameLayout(context) {
     }
 
     fun isInResizeCorner(x: Float, y: Float): Boolean {
-        if (!showDelete || !resizable) return false
+        if (!showDelete || !resizable || !isSelectedKey) return false
         return x >= width * 0.68f && y >= height * 0.68f
     }
 
@@ -254,7 +254,7 @@ class OverlayKeyView(context: Context) : FrameLayout(context) {
             }
         }
 
-        if (showDelete && resizable) {
+        if (showDelete && resizable && isSelectedKey) {
             val leg = (w * 0.26f).coerceIn(10f * density, 22f * density)
             trianglePath.reset()
             trianglePath.moveTo(w, h)
