@@ -106,6 +106,10 @@ class MacroEngine(
         }
     }
 
+    fun activeRunCount(): Int = synchronized(activeMacros) {
+        activeMacros.size + activeReleaseMacros.size
+    }
+
     fun stopAll() {
         synchronized(activeMacros) {
             activeMacros.values.forEach {

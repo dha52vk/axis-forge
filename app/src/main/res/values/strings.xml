@@ -378,5 +378,6 @@ Higher = Heavier Response"</string>
     <string name="editor_inspector_delete">Delete widget</string>
     <string name="editor_inspector_edit">Edit widget</string>
     <string name="editor_inspector_increase">Increase size</string>
+    <string name="show_debug_hud">Debug HUD</string>
     <string name="width_hint">Width</string>
 </resources>

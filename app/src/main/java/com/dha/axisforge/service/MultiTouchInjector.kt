@@ -55,8 +55,11 @@ class MultiTouchInjector {
     private val compactIdUsed = BooleanArray(MAX_POINTERS)
     private val activeXs = FloatArray(MAX_POINTERS)
     private val activeYs = FloatArray(MAX_POINTERS)
+    @Volatile
     private var activeCount = 0
     private var downTime = 0L
+
+    fun activeSlotCount(): Int = activeCount
 
     @Volatile
     var displayId: Int = 0

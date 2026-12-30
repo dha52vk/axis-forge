@@ -358,5 +358,6 @@ Cao: Nặng hơn"</string>
     <string name="editor_inspector_delete">Xóa nút</string>
     <string name="editor_inspector_edit">Sửa nút</string>
     <string name="editor_inspector_increase">Tăng cỡ</string>
+    <string name="show_debug_hud">Debug HUD</string>
     <string name="width_hint">Chiều rộng</string>
 </resources>

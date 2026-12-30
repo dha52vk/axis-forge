@@ -729,6 +729,13 @@ object AppPreferences {
         enginePrefs(context).edit().putBoolean(KeyPositionManager.settingKey("show_cpu", pkg), enabled).apply()
     }
 
+    fun getShowDebugHud(context: Context, pkg: String): Boolean =
+        enginePrefs(context).getBoolean(KeyPositionManager.settingKey("show_debug_hud", pkg), false)
+
+    fun setShowDebugHud(context: Context, pkg: String, enabled: Boolean) {
+        enginePrefs(context).edit().putBoolean(KeyPositionManager.settingKey("show_debug_hud", pkg), enabled).apply()
+    }
+
     fun getFpsOnlyCrosshair(context: Context, pkg: String): Boolean =
         enginePrefs(context).getBoolean(KeyPositionManager.settingKey("fps_only_crosshair", pkg), false)
 

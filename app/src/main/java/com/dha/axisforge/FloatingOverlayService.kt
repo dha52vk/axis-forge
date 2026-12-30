@@ -155,6 +155,10 @@ class FloatingOverlayService : Service() {
     private var tempBadge: TextView? = null
     private var ramBadge: TextView? = null
     private var cpuBadge: TextView? = null
+    private var debugHudBar: LinearLayout? = null
+    private var debugHudText: TextView? = null
+    private var debugHudActive = false
+    private val debugHudInFlight = AtomicBoolean(false)
     private var prevCpuTotal: Long = 0L
     private var prevCpuIdle: Long = 0L
     private var toastView: TextView? = null
@@ -456,6 +460,48 @@ class FloatingOverlayService : Service() {
                 }
             }
             mainHandler.postDelayed(this, 1000L)
+        }
+    }
+
+    private val debugHudRunnable = object : Runnable {
+        override fun run() {
+            if (!debugHudActive || !inGame) return
+            val tv = debugHudText ?: return
+            val svc = ShizukuServiceManager.service
+            if (svc != null && debugHudInFlight.compareAndSet(false, true)) {
+                fpsExecutor.execute {
+                    val snap = runCatching { svc.getSupportDiagnosticsSnapshot() }.getOrNull().orEmpty()
+                    debugHudInFlight.set(false)
+                    val liveLine = snap.lineSequence().firstOrNull { it.startsWith("LIVE|") } ?: return@execute
+                    val map = liveLine.removePrefix("LIVE|").split('|').mapNotNull { kv ->
+                        val idx = kv.indexOf('=')
+                        if (idx > 0) kv.substring(0, idx) to kv.substring(idx + 1) else null
+                    }.toMap()
+                    val slots = map["slots"]?.toIntOrNull() ?: 0
+                    val held = map["held"]?.toIntOrNull() ?: 0
+                    val macrosCnt = map["macros"]?.toIntOrNull() ?: 0
+                    val fpsOn = map["fps"] == "1"
+                    val phys = map["phys"] == "1"
+                    val paused = map["paused"] == "1"
+                    val touchLabel = when {
+                        paused -> "PAUSED"
+                        phys -> "PHYS"
+                        else -> "OK"
+                    }
+                    val textColor = when {
+                        phys -> ACCENT_DANGER
+                        slots > 0 -> ACCENT_PRIMARY
+                        else -> TEXT_SECONDARY
+                    }
+                    val line = "SLOT:$slots | HELD:$held | MACRO:$macrosCnt | FPS:${if (fpsOn) "ON" else "OFF"} | TOUCH:$touchLabel"
+                    mainHandler.post {
+                        if (!debugHudActive || debugHudText !== tv) return@post
+                        tv.text = line
+                        tv.setTextColor(textColor)
+                    }
+                }
+            }
+            mainHandler.postDelayed(this, 250L)
         }
     }
 
@@ -792,6 +838,10 @@ class FloatingOverlayService : Service() {
         tempBadge = null
         ramBadge = null
         cpuBadge = null
+        debugHudBar = null
+        debugHudText = null
+        debugHudActive = false
+        mainHandler.removeCallbacks(debugHudRunnable)
         prevCpuTotal = 0L
         prevCpuIdle = 0L
         toastView = null
@@ -4489,6 +4539,7 @@ class FloatingOverlayService : Service() {
         val swTemp = makeSwitchRow(R.string.show_battery_temp, AppPreferences.getShowBatteryTemp(this, targetPackage))
         val swRam = makeSwitchRow(R.string.show_ram, AppPreferences.getShowRam(this, targetPackage))
         val swCpu = makeSwitchRow(R.string.show_cpu, AppPreferences.getShowCpu(this, targetPackage))
+        val swDebugHud = makeSwitchRow(R.string.show_debug_hud, AppPreferences.getShowDebugHud(this, targetPackage))
         val systemPtrOn = runCatching {
             Settings.System.getInt(contentResolver, "pointer_location", 0) != 0
         }.getOrDefault(false)
@@ -4512,6 +4563,11 @@ class FloatingOverlayService : Service() {
         addTogglePair(swMappingName, swFps)
         addTogglePair(swTemp, swRam)
         addTogglePair(swCpu, swPtr)
+        swDebugHud.view.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            dp(40)
+        ).apply { bottomMargin = dp(6) }
+        tabDisplay.addView(swDebugHud.view)
 
         val prevOpacity = AppPreferences.getOverlayOpacity(this, targetPackage)
         val seekOpacity = addSliderRow(tabDisplay, R.string.overlay_opacity, 100, prevOpacity) { "$it%" }
@@ -4615,6 +4671,7 @@ class FloatingOverlayService : Service() {
             AppPreferences.setShowBatteryTemp(this, targetPackage, swTemp.isChecked)
             AppPreferences.setShowRam(this, targetPackage, swRam.isChecked)
             AppPreferences.setShowCpu(this, targetPackage, swCpu.isChecked)
+            AppPreferences.setShowDebugHud(this, targetPackage, swDebugHud.isChecked)
             AppPreferences.setPointerLocation(this, targetPackage, swPtr.isChecked)
             AppPreferences.setOverlayOpacity(this, targetPackage, seekOpacity.progress)
             AppPreferences.setOverlaySize(this, targetPackage, 10 + seekSize.progress)
@@ -4805,6 +4862,7 @@ class FloatingOverlayService : Service() {
             tempBadge = null
             ramBadge = null
             cpuBadge = null
+            setupDebugHudOverlay()
             return
         }
         val bar = LinearLayout(this).apply {
@@ -4912,6 +4970,55 @@ class FloatingOverlayService : Service() {
         if (anyDynamic) {
             mainHandler.post(fpsRunnable)
         }
+        setupDebugHudOverlay()
+    }
+
+    private fun setupDebugHudOverlay() {
+        debugHudBar?.let { hudOverlay?.removeView(it) }
+        mainHandler.removeCallbacks(debugHudRunnable)
+        val showDebug = AppPreferences.getShowDebugHud(this, targetPackage)
+        debugHudActive = inGame && showDebug
+        if (!debugHudActive) {
+            debugHudBar = null
+            debugHudText = null
+            return
+        }
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = false
+            isFocusable = false
+            isFocusableInTouchMode = false
+            background = makeCardBg(BG_SURFACE, 0, STROKE_SUBTLE, 1)
+        }
+        val tv = TextView(this).apply {
+            text = "SLOT:0 | HELD:0 | MACRO:0 | FPS:OFF | TOUCH:OK"
+            textSize = 11f
+            typeface = Typeface.MONOSPACE
+            fontFeatureSettings = "tnum"
+            includeFontPadding = false
+            isClickable = false
+            isFocusable = false
+            isFocusableInTouchMode = false
+            setTextColor(TEXT_SECONDARY)
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+        }
+        bar.addView(tv)
+        debugHudBar = bar
+        debugHudText = tv
+        val bottomOffset = if (hudStatusBar != null) dp(44) else dp(12)
+        ensureHudOverlay()?.addView(
+            bar,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.START
+            ).apply {
+                leftMargin = dp(12)
+                bottomMargin = bottomOffset
+            }
+        )
+        mainHandler.post(debugHudRunnable)
     }
 
     private fun showOverlayToast(message: String) {

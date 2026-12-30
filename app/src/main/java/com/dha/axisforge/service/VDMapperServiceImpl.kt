@@ -601,7 +601,8 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
     }
 
     override fun getSupportDiagnosticsSnapshot(): String = synchronized(diagBuffer) {
-        val header = "uid=${android.os.Process.myUid()}"
+        val liveLine = "LIVE|slots=${injector.activeSlotCount()}|held=${pressedKeys.size}|macros=${macroEngine.activeRunCount()}|fps=${if (fpsMode) 1 else 0}|phys=${if (physicalTouching) 1 else 0}|paused=${if (paused) 1 else 0}"
+        val header = "$liveLine\nuid=${android.os.Process.myUid()}"
         if (diagBuffer.isEmpty()) header else "$header\n${diagBuffer.joinToString("\n")}"
     }
 
