@@ -92,19 +92,26 @@ class FloatingOverlayService : Service() {
         private const val TAG = "AxisForgeOverlay"
         private const val FG_POLL_INTERVAL_MS = 650L
         private const val BUBBLE_AUTO_TUCK_MS = 3000L
-
-        // Hallmark Darkroom: amber colourway overlay tokens
-        private const val BG_SURFACE = 0xF51A1816.toInt()
-        private const val BG_ELEVATED = 0xFF221F1C.toInt()
-        private const val BG_SECONDARY = 0xFF2B2723.toInt()
-        private const val STROKE_SUBTLE = 0xFF3E3934.toInt()
-        private const val ACCENT_PRIMARY = 0xFFD9923B.toInt()
-        private const val ACCENT_INK = 0xFF1A1816.toInt()
-        private const val ACCENT_FORGE = 0xFFD9923B.toInt()
-        private const val ACCENT_DANGER = 0xFFD95C48.toInt()
-        private const val TEXT_PRIMARY = 0xFFEBE6DC.toInt()
-        private const val TEXT_MUTED = 0xFF968E82.toInt()
     }
+
+    // Hallmark Darkroom dynamic overlay tokens: Dark (amber) & Light (fibre paper)
+    private fun isLightOverlayTheme(): Boolean = when (AppPreferences.getThemeMode(this)) {
+        "light" -> true
+        "dark" -> false
+        else -> (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_NO
+    }
+
+    private val BG_SURFACE: Int get() = if (isLightOverlayTheme()) 0xF5F3EFE6.toInt() else 0xF51A1816.toInt()
+    private val BG_ELEVATED: Int get() = if (isLightOverlayTheme()) 0xFFEAE4D8.toInt() else 0xFF221F1C.toInt()
+    private val BG_SECONDARY: Int get() = if (isLightOverlayTheme()) 0xFFE2DBCD.toInt() else 0xFF2B2723.toInt()
+    private val STROKE_SUBTLE: Int get() = if (isLightOverlayTheme()) 0xFFC8BFB0.toInt() else 0xFF3E3934.toInt()
+    private val ACCENT_PRIMARY: Int get() = if (isLightOverlayTheme()) 0xFFB8441E.toInt() else 0xFFD9923B.toInt()
+    private val ACCENT_INK: Int get() = if (isLightOverlayTheme()) 0xFFF3EFE6.toInt() else 0xFF1A1816.toInt()
+    private val ACCENT_FORGE: Int get() = if (isLightOverlayTheme()) 0xFFB8441E.toInt() else 0xFFD9923B.toInt()
+    private val ACCENT_DANGER: Int get() = if (isLightOverlayTheme()) 0xFFB83227.toInt() else 0xFFD95C48.toInt()
+    private val TEXT_PRIMARY: Int get() = if (isLightOverlayTheme()) 0xFF1E1B18.toInt() else 0xFFEBE6DC.toInt()
+    private val TEXT_SECONDARY: Int get() = if (isLightOverlayTheme()) 0xFF4A443D.toInt() else 0xFFC7C0B4.toInt()
+    private val TEXT_MUTED: Int get() = if (isLightOverlayTheme()) 0xFF70685E.toInt() else 0xFF968E82.toInt()
 
     private lateinit var windowManager: WindowManager
     private lateinit var displayManager: DisplayManager
@@ -1304,7 +1311,7 @@ class FloatingOverlayService : Service() {
             showMappingListDialog()
         }
         addGridBtn(
-            if (hintsVisible) "Hints: On" else "Hints: Off",
+            getString(if (hintsVisible) R.string.overlay_hints_on else R.string.overlay_hints_off),
             1, 1,
             bg = if (hintsVisible) 0x26D9923B.toInt() else BG_ELEVATED,
             stroke = if (hintsVisible) ACCENT_FORGE else STROKE_SUBTLE
@@ -1316,14 +1323,14 @@ class FloatingOverlayService : Service() {
                 AppPreferences.setOverlayOpacity(this@FloatingOverlayService, targetPackage, 50)
             }
             updateHintsOverlay()
-            showOverlayToast(if (hintsVisible) "Hints: On" else "Hints: Off")
+            showOverlayToast(getString(if (hintsVisible) R.string.overlay_hints_on else R.string.overlay_hints_off))
         }
-        addGridBtn("Hide Button", 2, 0, bg = BG_SECONDARY) {
+        addGridBtn(getString(R.string.overlay_hide_button), 2, 0, bg = BG_SECONDARY) {
             toggleMenu()
             overlayHidden = true
             AppPreferences.setFloatingBubbleHidden(this@FloatingOverlayService, targetPackage, true)
             applyOverlayVisibility()
-            showOverlayToast("Hidden — tap notification to show")
+            showOverlayToast(getString(R.string.overlay_hidden_toast))
         }
         val exitBtn = makePillButton(
             this,
@@ -3096,7 +3103,7 @@ class FloatingOverlayService : Service() {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40))
         }
         triggerSizeRow.addView(TextView(ctx).apply {
-            text = "Trigger"
+            text = loc.getString(R.string.fps_trigger_label)
             setTextColor(TEXT_PRIMARY)
             textSize = 13f
             typeface = mediumType
@@ -3118,7 +3125,7 @@ class FloatingOverlayService : Service() {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(36))
                 .apply { marginEnd = dp(12) }
             setOnClickListener {
-                showKeyCaptureDialog("FPS Trigger key") { k ->
+                showKeyCaptureDialog(loc.getString(R.string.fps_trigger_key_title)) { k ->
                     triggerKey = k
                     text = EvdevKeyMapper.toShortLabel(k)
                 }
@@ -3206,12 +3213,12 @@ class FloatingOverlayService : Service() {
             refresh()
             return tv
         }
-        invertStrip.addView(makeInvertToggle("Invert X", { invX }) { invX = !invX })
+        invertStrip.addView(makeInvertToggle(loc.getString(R.string.fps_invert_x), { invX }) { invX = !invX })
         invertStrip.addView(View(ctx).apply {
             setBackgroundColor(STROKE_SUBTLE)
             layoutParams = LinearLayout.LayoutParams(dp(1), LinearLayout.LayoutParams.MATCH_PARENT)
         })
-        invertStrip.addView(makeInvertToggle("Invert Y", { invY }) { invY = !invY })
+        invertStrip.addView(makeInvertToggle(loc.getString(R.string.fps_invert_y), { invY }) { invY = !invY })
         tabAim.addView(invertStrip)
 
         // Collapsible ADS panel
@@ -3483,7 +3490,7 @@ class FloatingOverlayService : Service() {
         tabBehavior.addView(idleMsPanel)
 
         tabBehavior.addView(TextView(ctx).apply {
-            text = "Edge reset"
+            text = loc.getString(R.string.fps_edge_reset_label)
             setTextColor(TEXT_MUTED)
             textSize = 12f
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
@@ -6593,7 +6600,7 @@ class FloatingOverlayService : Service() {
         }
     }
 
-    private class SwipeLineOverlayView(
+    private inner class SwipeLineOverlayView(
         context: Context,
         private val positions: List<KeyPositionManager.KeyPosition>,
         private val w: Int,
