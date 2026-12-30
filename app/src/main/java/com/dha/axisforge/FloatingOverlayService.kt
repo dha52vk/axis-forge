@@ -1406,6 +1406,187 @@ class FloatingOverlayService : Service() {
         return arrayOf(u, d, l, r)
     }
 
+    private fun addEditorInspectorBar(root: FrameLayout, loc: Context) {
+        val tag = selectedWidgetTag ?: return
+        var labelText = ""
+        var currentSizePx: Int? = null
+        var onResizeStep: ((Int) -> Unit)? = null
+        var onEditAction: (() -> Unit)? = null
+        var onDeleteAction: (() -> Unit)? = null
+
+        when {
+            tag.startsWith("pos_") -> {
+                val idx = tag.removePrefix("pos_").toIntOrNull() ?: return
+                val pos = positions.getOrNull(idx) ?: return
+                labelText = when (pos.key) {
+                    "KEY_WASD_JOYSTICK" -> "WASD"
+                    "KEY_FPS_LOOK" -> "Look"
+                    "KEY_HIDE_OVERLAY" -> "Hide"
+                    else -> EvdevKeyMapper.toShortLabel(pos.key)
+                }
+                val defaultSz = if (pos.key == "KEY_WASD_JOYSTICK") dp(130) else dp(52)
+                currentSizePx = resolveWidgetSizePx(pos, defaultSz)
+                onResizeStep = { deltaPx ->
+                    val next = (resolveWidgetSizePx(pos, defaultSz) + deltaPx).coerceIn(dp(24), 600)
+                    pos.size = 0
+                    pos.sizeRatio = next.toFloat() / screenWidth.coerceAtLeast(1)
+                    rebuildEditorViews()
+                }
+                onEditAction = {
+                    when (pos.key) {
+                        "KEY_FPS_LOOK" -> showFpsConfigDialog(pos)
+                        "KEY_WASD_JOYSTICK" -> showJoystickConfigDialog(pos)
+                        "KEY_HIDE_OVERLAY" -> showKeyCaptureDialog(loc.getString(R.string.menu_hide_overlay), allowLeftClick = false) { newKey ->
+                            AppPreferences.keyPositionsPrefs(this).edit()
+                                .putString(KeyPositionManager.hideOverlayKey(targetPackage, activeSlot), newKey)
+                                .apply()
+                            pushProfileToEngine()
+                            rebuildEditorViews()
+                        }
+                        else -> showMappedKeyDialog(pos, idx)
+                    }
+                }
+                onDeleteAction = {
+                    val removed = positions.removeAt(idx)
+                    if (removed.key == "KEY_HIDE_OVERLAY") {
+                        AppPreferences.keyPositionsPrefs(this).edit()
+                            .putString(KeyPositionManager.hideOverlayKey(targetPackage, activeSlot), "")
+                            .apply()
+                        pushProfileToEngine()
+                    }
+                    selectedWidgetTag = null
+                    rebuildEditorViews()
+                }
+            }
+            tag.startsWith("at_") -> {
+                val idx = tag.removePrefix("at_").toIntOrNull() ?: return
+                val at = autoTaps.getOrNull(idx) ?: return
+                labelText = "Auto ${EvdevKeyMapper.toShortLabel(at.key)}"
+                onEditAction = { showAutoTapDialog(at, idx) }
+                onDeleteAction = { autoTaps.removeAt(idx); selectedWidgetTag = null; rebuildEditorViews() }
+            }
+            tag.startsWith("macro_") -> {
+                val idx = tag.removePrefix("macro_").toIntOrNull() ?: return
+                val m = macros.getOrNull(idx) ?: return
+                labelText = "Macro ${EvdevKeyMapper.toShortLabel(m.key)}"
+                onEditAction = { showMacroEditorDialog(m, idx) }
+                onDeleteAction = { macros.removeAt(idx); selectedWidgetTag = null; rebuildEditorViews() }
+            }
+            tag.startsWith("radial_") -> {
+                val idx = tag.removePrefix("radial_").toIntOrNull() ?: return
+                val rd = radials.getOrNull(idx) ?: return
+                labelText = "Radial ${EvdevKeyMapper.toShortLabel(rd.key)}"
+                onEditAction = {
+                    showDelayEntryDialog("Radial skill", rd.key, rd.delay,
+                        onSave = { k, d -> rd.key = k; rd.delay = d; rebuildEditorViews() },
+                        onDelete = { radials.removeAt(idx); selectedWidgetTag = null; rebuildEditorViews() }
+                    )
+                }
+                onDeleteAction = { radials.removeAt(idx); selectedWidgetTag = null; rebuildEditorViews() }
+            }
+            tag.startsWith("rt_") -> {
+                val idx = tag.removePrefix("rt_").toIntOrNull() ?: return
+                val rt = releaseTaps.getOrNull(idx) ?: return
+                labelText = "Rel ${EvdevKeyMapper.toShortLabel(rt.key)}"
+                onEditAction = {
+                    showDelayEntryDialog("Release tap", rt.key, rt.ms,
+                        onSave = { k, d -> rt.key = k; rt.ms = d; rebuildEditorViews() },
+                        onDelete = { releaseTaps.removeAt(idx); selectedWidgetTag = null; rebuildEditorViews() }
+                    )
+                }
+                onDeleteAction = { releaseTaps.removeAt(idx); selectedWidgetTag = null; rebuildEditorViews() }
+            }
+            else -> return
+        }
+
+        val mediumType = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = makeCardBg(BG_SURFACE, 0, STROKE_SUBTLE, 1)
+            setPadding(dp(8), 0, dp(4), 0)
+        }
+        bar.addView(TextView(this).apply {
+            text = labelText
+            setTextColor(TEXT_PRIMARY)
+            textSize = 12f
+            typeface = mediumType
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            maxWidth = dp(96)
+            setPadding(dp(4), 0, dp(8), 0)
+        })
+
+        fun addSep() {
+            bar.addView(View(this).apply {
+                setBackgroundColor(STROKE_SUBTLE)
+                layoutParams = LinearLayout.LayoutParams(dp(1), dp(20))
+            })
+        }
+
+        if (currentSizePx != null && onResizeStep != null) {
+            val sizeDp = (currentSizePx / resources.displayMetrics.density).toInt()
+            addSep()
+            bar.addView(ImageView(this).apply {
+                setImageResource(R.drawable.ic_af_minus)
+                setColorFilter(TEXT_PRIMARY)
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+                contentDescription = loc.getString(R.string.editor_inspector_decrease)
+                layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+                setOnClickListener { onResizeStep(-dp(4)) }
+            })
+            bar.addView(TextView(this).apply {
+                text = "${sizeDp}dp"
+                setTextColor(ACCENT_PRIMARY)
+                textSize = 12f
+                typeface = Typeface.MONOSPACE
+                fontFeatureSettings = "tnum"
+                gravity = Gravity.CENTER
+                minWidth = dp(40)
+            })
+            bar.addView(ImageView(this).apply {
+                setImageResource(R.drawable.ic_af_plus)
+                setColorFilter(TEXT_PRIMARY)
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+                contentDescription = loc.getString(R.string.editor_inspector_increase)
+                layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+                setOnClickListener { onResizeStep(dp(4)) }
+            })
+        }
+
+        if (onEditAction != null) {
+            addSep()
+            bar.addView(ImageView(this).apply {
+                setImageResource(R.drawable.ic_af_edit)
+                setColorFilter(TEXT_PRIMARY)
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+                contentDescription = loc.getString(R.string.editor_inspector_edit)
+                layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+                setOnClickListener { onEditAction() }
+            })
+        }
+
+        if (onDeleteAction != null) {
+            addSep()
+            bar.addView(makeSafeHeaderDeleteButton(this, loc) {
+                onDeleteAction()
+            }.apply {
+                contentDescription = loc.getString(R.string.editor_inspector_delete)
+            })
+        }
+
+        root.addView(
+            bar,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                dp(40),
+                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            ).apply {
+                bottomMargin = dp(12)
+            }
+        )
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     private fun rebuildEditorViews() {
         val root = editorOverlay ?: return
@@ -1638,8 +1819,11 @@ class FloatingOverlayService : Service() {
             )
         }
 
-        // Draggable, collapsible, localized floating key palette window (2-column descriptive cards)
+        // Render docked Hallmark Darkroom Selected Widget Inspector Bar (ideal for compact small buttons)
         val loc = localizedContext()
+        addEditorInspectorBar(root, loc)
+
+        // Draggable, collapsible, localized floating key palette window (2-column descriptive cards)
         val paletteW = dp(296).coerceAtMost((screenWidth - dp(24)).coerceAtLeast(dp(220)))
         val palette = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1991,7 +2175,7 @@ class FloatingOverlayService : Service() {
                     }
                     if (downInDelete) return@setOnTouchListener true
                     if (resizing) {
-                        val nw = (startW + maxOf(dx, dy)).coerceIn(dp(32), 600)
+                        val nw = (startW + maxOf(dx, dy)).coerceIn(dp(24), 600)
                         lp.width = nw; lp.height = nw
                         view.layoutParams = lp
                         onResize(nw)

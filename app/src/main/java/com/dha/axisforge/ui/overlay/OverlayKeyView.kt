@@ -170,14 +170,17 @@ class OverlayKeyView(context: Context) : FrameLayout(context) {
         }
     }
 
+    val isCompact: Boolean
+        get() = width > 0 && (width < (52f * density) || height < (52f * density))
+
     fun isInDeleteBadge(x: Float, y: Float): Boolean {
-        if (!showDelete || !isSelectedKey) return false
+        if (!showDelete || !isSelectedKey || isCompact) return false
         val hit = 22f * density
         return x >= width - hit && y <= hit
     }
 
     fun isInResizeCorner(x: Float, y: Float): Boolean {
-        if (!showDelete || !resizable || !isSelectedKey) return false
+        if (!showDelete || !resizable || !isSelectedKey || isCompact) return false
         return x >= width * 0.68f && y >= height * 0.68f
     }
 
@@ -243,7 +246,8 @@ class OverlayKeyView(context: Context) : FrameLayout(context) {
             canvas.drawCircle(cx, cy, max(2f * density, r * 0.2f), fpsIconDotPaint)
         } else {
             val lines = keyLabel.split("\n")
-            val textSize = (h * 0.24f).coerceIn(10f * density, 16f * density)
+            val minText = if (isCompact) 8f * density else 10f * density
+            val textSize = (h * 0.24f).coerceIn(minText, 16f * density)
             textPaint.textSize = textSize
             val lineH = textSize * 1.2f
             val totalH = lineH * lines.size
@@ -254,7 +258,7 @@ class OverlayKeyView(context: Context) : FrameLayout(context) {
             }
         }
 
-        if (showDelete && resizable && isSelectedKey) {
+        if (showDelete && resizable && isSelectedKey && !isCompact) {
             val leg = (w * 0.26f).coerceIn(10f * density, 22f * density)
             trianglePath.reset()
             trianglePath.moveTo(w, h)
@@ -265,7 +269,7 @@ class OverlayKeyView(context: Context) : FrameLayout(context) {
             canvas.drawPath(trianglePath, resizeStrokePaint)
         }
 
-        if (showDelete && isSelectedKey) {
+        if (showDelete && isSelectedKey && !isCompact) {
             val size = 18f * density
             val left = w - size
             val top = 0f

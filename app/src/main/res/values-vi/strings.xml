@@ -354,5 +354,9 @@ Cao: Nặng hơn"</string>
     <string name="wasd_dir_right">Phải</string>
     <string name="wasd_dir_up">Lên</string>
     <string name="wasd_key_press">Press...</string>
+    <string name="editor_inspector_decrease">Giảm cỡ</string>
+    <string name="editor_inspector_delete">Xóa nút</string>
+    <string name="editor_inspector_edit">Sửa nút</string>
+    <string name="editor_inspector_increase">Tăng cỡ</string>
     <string name="width_hint">Chiều rộng</string>
 </resources>

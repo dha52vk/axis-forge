@@ -374,5 +374,9 @@ Higher = Heavier Response"</string>
     <string name="wasd_key_label">%1$s &lt;%2$s&gt;</string>
     <string name="wasd_key_press">Press...</string>
     <string name="website">Website</string>
+    <string name="editor_inspector_decrease">Decrease size</string>
+    <string name="editor_inspector_delete">Delete widget</string>
+    <string name="editor_inspector_edit">Edit widget</string>
+    <string name="editor_inspector_increase">Increase size</string>
     <string name="width_hint">Width</string>
 </resources>
