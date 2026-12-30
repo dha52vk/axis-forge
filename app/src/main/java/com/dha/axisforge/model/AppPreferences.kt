@@ -95,37 +95,9 @@ object AppPreferences {
     fun romCompatPrefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREF_ROM_COMPAT, Context.MODE_PRIVATE)
 
-    // --- Games ---
-    fun loadGames(context: Context): MutableList<GameEntry> {
-        val raw = gamesPrefs(context).getString("list", "[]") ?: "[]"
-        val result = mutableListOf<GameEntry>()
-        runCatching {
-            val arr = JSONArray(raw)
-            for (i in 0 until arr.length()) {
-                when (val item = arr.opt(i)) {
-                    is JSONObject -> {
-                        val pkg = item.optString("packageName", item.optString("pkg", ""))
-                        if (pkg.isNotEmpty()) {
-                            result.add(GameEntry(pkg, item.optString("label", item.optString("name", pkg))))
-                        }
-                    }
-                    is String -> if (item.isNotEmpty()) result.add(GameEntry(item, item))
-                }
-            }
-        }
-        return result
-    }
-
-    fun saveGames(context: Context, games: List<GameEntry>) {
-        val arr = JSONArray()
-        games.forEach {
-            arr.put(JSONObject().apply {
-                put("packageName", it.packageName)
-                put("label", it.label)
-            })
-        }
-        gamesPrefs(context).edit().putString("list", arr.toString()).apply()
-    }
+    // --- Games (delegated to GameLibraryPrefs) ---
+    fun loadGames(context: Context): MutableList<GameEntry> = GameLibraryPrefs.loadGames(context)
+    fun saveGames(context: Context, games: List<GameEntry>) = GameLibraryPrefs.saveGames(context, games)
 
     // --- Mapping Slots (xo.smali) ---
     fun getActiveSlot(context: Context, pkg: String): Int =
@@ -661,12 +633,8 @@ object AppPreferences {
         cursorPrefs(context).edit().putInt("sizePx", sizePx.coerceIn(16, 128)).apply()
     }
 
-    fun getSelectedCursorSkin(context: Context): Int =
-        cursorPrefs(context).getInt("cursor_skin_index", 0)
-
-    fun setSelectedCursorSkin(context: Context, index: Int) {
-        cursorPrefs(context).edit().putInt("cursor_skin_index", index).apply()
-    }
+    fun getSelectedCursorSkin(context: Context): Int = GameLibraryPrefs.getSelectedCursorSkin(context)
+    fun setSelectedCursorSkin(context: Context, index: Int) = GameLibraryPrefs.setSelectedCursorSkin(context, index)
 
     fun getCursorSensitivity(context: Context, pkg: String): Int =
         cursorPrefs(context).getInt("cursor_sens_$pkg", 10).coerceIn(1, 100)
@@ -675,78 +643,20 @@ object AppPreferences {
         cursorPrefs(context).edit().putInt("cursor_sens_$pkg", sens.coerceIn(1, 100)).apply()
     }
 
-    fun loadCursorLibrary(context: Context): MutableList<String> {
-        val raw = cursorPrefs(context).getString("cursor_library", "[]") ?: "[]"
-        val set = LinkedHashSet<String>()
-        runCatching {
-            val arr = JSONArray(raw)
-            for (i in 0 until arr.length()) {
-                val p = arr.optString(i, "")
-                if (p.isNotEmpty()) set.add(p)
-            }
-        }
-        return set.toMutableList()
-    }
+    fun loadCursorLibrary(context: Context): MutableList<String> = GameLibraryPrefs.loadCursorLibrary(context)
+    fun saveCursorLibrary(context: Context, paths: List<String>) = GameLibraryPrefs.saveCursorLibrary(context, paths)
+    fun getSelectedCursorPath(context: Context): String? = GameLibraryPrefs.getSelectedCursorPath(context)
+    fun setSelectedCursorPath(context: Context, path: String?) = GameLibraryPrefs.setSelectedCursorPath(context, path)
 
-    fun saveCursorLibrary(context: Context, paths: List<String>) {
-        val arr = JSONArray()
-        paths.distinct().forEach { arr.put(it) }
-        cursorPrefs(context).edit().putString("cursor_library", arr.toString()).apply()
-    }
-
-    fun getSelectedCursorPath(context: Context): String? =
-        cursorPrefs(context).getString("cursor_machine_path", null)?.takeIf { it.isNotEmpty() }
-
-    fun setSelectedCursorPath(context: Context, path: String?) {
-        val ed = cursorPrefs(context).edit()
-        if (path.isNullOrEmpty()) ed.remove("cursor_machine_path")
-        else ed.putString("cursor_machine_path", path)
-        ed.apply()
-    }
-
-    // --- Floating Overlay Icon Settings ---
-    fun getFloatIconSizeDp(context: Context): Int =
-        cursorPrefs(context).getInt("float_icon_size_dp", 44).coerceIn(28, 72)
-
-    fun setFloatIconSizeDp(context: Context, sizeDp: Int) {
-        cursorPrefs(context).edit().putInt("float_icon_size_dp", sizeDp.coerceIn(28, 72)).apply()
-    }
-
-    fun getFloatIconOpacity(context: Context): Int =
-        cursorPrefs(context).getInt("float_icon_opacity", 100).coerceIn(20, 100)
-
-    fun setFloatIconOpacity(context: Context, opacity: Int) {
-        cursorPrefs(context).edit().putInt("float_icon_opacity", opacity.coerceIn(20, 100)).apply()
-    }
-
-    fun getFloatIconPath(context: Context): String? =
-        cursorPrefs(context).getString("float_icon_path", null)?.takeIf { it.isNotEmpty() }
-
-    fun setFloatIconPath(context: Context, path: String?) {
-        val ed = cursorPrefs(context).edit()
-        if (path.isNullOrEmpty()) ed.remove("float_icon_path")
-        else ed.putString("float_icon_path", path)
-        ed.apply()
-    }
-
-    fun loadFloatIconLibrary(context: Context): MutableList<String> {
-        val raw = cursorPrefs(context).getString("float_icon_library", "[]") ?: "[]"
-        val set = LinkedHashSet<String>()
-        runCatching {
-            val arr = JSONArray(raw)
-            for (i in 0 until arr.length()) {
-                val p = arr.optString(i, "")
-                if (p.isNotEmpty()) set.add(p)
-            }
-        }
-        return set.toMutableList()
-    }
-
-    fun saveFloatIconLibrary(context: Context, paths: List<String>) {
-        val arr = JSONArray()
-        paths.distinct().forEach { arr.put(it) }
-        cursorPrefs(context).edit().putString("float_icon_library", arr.toString()).apply()
-    }
+    // --- Floating Overlay Icon Settings (delegated to GameLibraryPrefs) ---
+    fun getFloatIconSizeDp(context: Context): Int = GameLibraryPrefs.getFloatIconSizeDp(context)
+    fun setFloatIconSizeDp(context: Context, sizeDp: Int) = GameLibraryPrefs.setFloatIconSizeDp(context, sizeDp)
+    fun getFloatIconOpacity(context: Context): Int = GameLibraryPrefs.getFloatIconOpacity(context)
+    fun setFloatIconOpacity(context: Context, opacity: Int) = GameLibraryPrefs.setFloatIconOpacity(context, opacity)
+    fun getFloatIconPath(context: Context): String? = GameLibraryPrefs.getFloatIconPath(context)
+    fun setFloatIconPath(context: Context, path: String?) = GameLibraryPrefs.setFloatIconPath(context, path)
+    fun loadFloatIconLibrary(context: Context): MutableList<String> = GameLibraryPrefs.loadFloatIconLibrary(context)
+    fun saveFloatIconLibrary(context: Context, paths: List<String>) = GameLibraryPrefs.saveFloatIconLibrary(context, paths)
 
     // --- Engine Settings (si.smali) ---
     fun getOverlayOpacity(context: Context, pkg: String): Int =
@@ -930,89 +840,30 @@ object AppPreferences {
         enginePrefs(context).edit().putBoolean(KeyPositionManager.settingKey("cursor_area_limit", pkg), enabled).apply()
     }
 
-    // --- Graphics / Resolution Settings ---
-    fun getResolutionPreset(context: Context, pkg: String): ResolutionPreset? {
-        val raw = resolutionPrefs(context).getString("res_$pkg", null) ?: return null
-        val parts = raw.split("x", "@")
-        if (parts.size != 3) return null
-        val w = parts[0].toIntOrNull() ?: return null
-        val h = parts[1].toIntOrNull() ?: return null
-        val d = parts[2].toIntOrNull() ?: return null
-        return ResolutionPreset(w, h, d)
-    }
+    // --- Graphics / Resolution Settings (delegated to GraphicsPrefs) ---
+    fun getResolutionPreset(context: Context, pkg: String): ResolutionPreset? =
+        GraphicsPrefs.getResolutionPreset(context, pkg)
 
-    fun setResolutionPreset(context: Context, pkg: String, preset: ResolutionPreset?) {
-        val ed = resolutionPrefs(context).edit()
-        if (preset == null) ed.remove("res_$pkg")
-        else ed.putString("res_$pkg", "${preset.width}x${preset.height}@${preset.density}")
-        ed.apply()
-    }
+    fun setResolutionPreset(context: Context, pkg: String, preset: ResolutionPreset?) =
+        GraphicsPrefs.setResolutionPreset(context, pkg, preset)
 
-    fun loadCustomResolutions(context: Context): MutableList<ResolutionPreset> {
-        val raw = resolutionPrefs(context).getString("custom_list", "[]") ?: "[]"
-        val out = mutableListOf<ResolutionPreset>()
-        runCatching {
-            val arr = JSONArray(raw)
-            for (i in 0 until arr.length()) {
-                arr.optJSONObject(i)?.let {
-                    out.add(ResolutionPreset(it.getInt("w"), it.getInt("h"), it.getInt("d")))
-                }
-            }
-        }
-        return out
-    }
+    fun loadCustomResolutions(context: Context): MutableList<ResolutionPreset> =
+        GraphicsPrefs.loadCustomResolutions(context)
 
-    fun saveCustomResolutions(context: Context, list: List<ResolutionPreset>) {
-        val arr = JSONArray()
-        list.forEach {
-            arr.put(JSONObject().apply {
-                put("w", it.width)
-                put("h", it.height)
-                put("d", it.density)
-            })
-        }
-        resolutionPrefs(context).edit().putString("custom_list", arr.toString()).apply()
-    }
+    fun saveCustomResolutions(context: Context, list: List<ResolutionPreset>) =
+        GraphicsPrefs.saveCustomResolutions(context, list)
 
-    fun getTextureSettings(context: Context, pkg: String): TextureSettings {
-        val p = resolutionPrefs(context)
-        return TextureSettings(
-            enabled = p.getBoolean("tex_enabled_$pkg", false),
-            resolutionScalePercent = p.getInt("tex_scale_$pkg", 100).coerceIn(10, 100),
-            lodLevel = p.getInt("tex_lod_$pkg", 0).coerceIn(0, 4),
-            sharpPixels = p.getBoolean("tex_sharp_$pkg", false),
-            hardDistanceSteps = p.getBoolean("tex_hard_$pkg", false)
-        )
-    }
+    fun getTextureSettings(context: Context, pkg: String): TextureSettings =
+        GraphicsPrefs.getTextureSettings(context, pkg)
 
-    fun setTextureSettings(context: Context, pkg: String, s: TextureSettings) {
-        resolutionPrefs(context).edit()
-            .putBoolean("tex_enabled_$pkg", s.enabled)
-            .putInt("tex_scale_$pkg", s.resolutionScalePercent.coerceIn(10, 100))
-            .putInt("tex_lod_$pkg", s.lodLevel.coerceIn(0, 4))
-            .putBoolean("tex_sharp_$pkg", s.sharpPixels)
-            .putBoolean("tex_hard_$pkg", s.hardDistanceSteps)
-            .apply()
-    }
+    fun setTextureSettings(context: Context, pkg: String, s: TextureSettings) =
+        GraphicsPrefs.setTextureSettings(context, pkg, s)
 
-    fun getColorSettings(context: Context, pkg: String): ColorSettings {
-        val p = resolutionPrefs(context)
-        return ColorSettings(
-            enabled = p.getBoolean("color_enabled_$pkg", false),
-            saturation = p.getInt("color_sat_$pkg", 100).coerceIn(0, 200),
-            hue = p.getInt("color_hue_$pkg", 0).coerceIn(0, 360),
-            contrast = p.getInt("color_contrast_$pkg", 100).coerceIn(50, 150)
-        )
-    }
+    fun getColorSettings(context: Context, pkg: String): ColorSettings =
+        GraphicsPrefs.getColorSettings(context, pkg)
 
-    fun setColorSettings(context: Context, pkg: String, s: ColorSettings) {
-        resolutionPrefs(context).edit()
-            .putBoolean("color_enabled_$pkg", s.enabled)
-            .putInt("color_sat_$pkg", s.saturation.coerceIn(0, 200))
-            .putInt("color_hue_$pkg", s.hue.coerceIn(0, 360))
-            .putInt("color_contrast_$pkg", s.contrast.coerceIn(50, 150))
-            .apply()
-    }
+    fun setColorSettings(context: Context, pkg: String, s: ColorSettings) =
+        GraphicsPrefs.setColorSettings(context, pkg, s)
 
     // --- UI Settings ---
     fun getThemeMode(context: Context): String = uiPrefs(context).getString("theme_mode", "system") ?: "system"
