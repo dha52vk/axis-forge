@@ -1105,66 +1105,30 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
             handler.postDelayed(idleRecenterRunnable, cfg.idleRecenterDelayMs.coerceIn(50, 5000).toLong())
         }
 
-        val fireActive = pressedKeys.contains("BTN_LEFT")
-        val fireYBoost = cfg.fireSensYEnabled && fireActive && !(cfg.adsEnabled && adsActive)
-        val baseSensX = if (cfg.adsEnabled && adsActive) cfg.adsSensitivityX else cfg.sensitivityX
-        val baseSensY = when {
-            cfg.adsEnabled && adsActive -> cfg.adsSensitivityY
-            fireYBoost -> cfg.fireSensitivityY
-            else -> cfg.sensitivityY
-        }
-        val sensX = cfg.sensitivity * baseSensX
-        val sensY = cfg.sensitivity * baseSensY
-        val invX = if (cfg.invertX) -1f else 1f
-        val invY = if (cfg.invertY) -1f else 1f
-        val resX = cfg.resistanceRatio
-        val resY = if (fireYBoost) 0f else cfg.resistanceRatioY
         val nowNs = System.nanoTime()
-
-        if (resX <= 0f && resY <= 0f) {
-            aimX += dx * sensX * invX
-            aimY += dy * sensY * invY
-        } else {
-            val dtNs = (nowNs - lastMouseNs).coerceAtLeast(0L)
-            val targetPeriod = if (cfg.mousePollingRate > 0) 1_000_000_000L / cfg.mousePollingRate else 4_000_000L
-            val substeps = if (dtNs <= 3 * targetPeriod + 1_000_000L) {
-                max(count, (dtNs / 1_000_000f).roundToInt()).coerceIn(1, 32)
-            } else {
-                count.coerceIn(1, 32)
-            }
-            val stepX = dx.toFloat() / substeps
-            val stepY = dy.toFloat() / substeps
-
-            val factorY = if (resY > 0f && dy != 0) {
-                val rawDtY = (nowNs - lastMouseYNs).coerceAtLeast(1L)
-                val dtY = if (rawDtY in (targetPeriod / 2)..(3 * targetPeriod + 1_000_000L)) rawDtY else targetPeriod
-                val velY = abs(dy) * 1_000_000f / max(1L, dtY)
-                val vNorm = velY / 300f
-                (1f / (1f + (resY / 150f) * 20f * 48f * vNorm * vNorm)).coerceIn(0f, 1f)
-            } else 1f
-            if (dy != 0) lastMouseYNs = nowNs
-
-            val dpiScale = 326f / max(1, densityDpi)
-            for (s in 0 until substeps) {
-                val factorX = if (resX > 0f && dx != 0) {
-                    val dist = abs(aimX - aimAnchorX)
-                    val t = ((dist + abs(stepX) * 0.5f) * dpiScale) / 300f
-                    (30f / (resX * (t * 3f + 1f))).coerceIn(0f, 1f)
-                } else 1f
-                aimX += stepX * sensX * factorX * invX
-            }
-            aimY += stepY * substeps * sensY * factorY * invY
-        }
+        val result = FpsLookMath.computeStep(
+            cfg = cfg,
+            dx = dx,
+            dy = dy,
+            count = count,
+            currentAimX = aimX,
+            currentAimY = aimY,
+            aimAnchorX = aimAnchorX,
+            densityDpi = densityDpi,
+            screenWidth = screenWidth,
+            screenHeight = screenHeight,
+            fireActive = pressedKeys.contains("BTN_LEFT"),
+            adsActive = adsActive,
+            nowNs = nowNs,
+            lastMouseNs = lastMouseNs,
+            lastMouseYNs = lastMouseYNs
+        )
+        aimX = result.aimX
+        aimY = result.aimY
+        lastMouseYNs = result.updatedLastMouseYNs
         lastMouseNs = nowNs
 
-        // Edge reset modes (0=OFF, 1=FULL SCREEN, 2=RIGHT SCREEN)
-        val outOfBounds = when (cfg.edgeResetMode) {
-            1 -> aimX < 50f || aimX > screenWidth - 50f || aimY < 50f || aimY > screenHeight - 50f
-            2 -> aimX < screenWidth / 2f || aimX > screenWidth - 50f || aimY < 50f || aimY > screenHeight - 50f
-            else -> false
-        }
-
-        if (outOfBounds) {
+        if (result.outOfBounds) {
             val cx = cfg.centerX.takeIf { it > 0 }?.toFloat() ?: (screenWidth * 0.72f)
             val cy = cfg.centerY.takeIf { it > 0 }?.toFloat() ?: (screenHeight * 0.5f)
             injector.up(PTR_FPS_AIM, aimX, aimY)
@@ -1230,21 +1194,18 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
             joyInterpRunnable?.let { handler.removeCallbacks(it) }
             joyInterpRunnable = null
 
-            var vx = 0f
-            var vy = 0f
-            if (cfg.oppositeCancellation) {
-                if (joyUpPressed && !joyDownPressed) vy = -1f
-                else if (joyDownPressed && !joyUpPressed) vy = 1f
-                if (joyLeftPressed && !joyRightPressed) vx = -1f
-                else if (joyRightPressed && !joyLeftPressed) vx = 1f
-            } else {
-                if (joyUpPressed) vy -= 1f
-                if (joyDownPressed) vy += 1f
-                if (joyLeftPressed) vx -= 1f
-                if (joyRightPressed) vx += 1f
-            }
-
-            if (vx == 0f && vy == 0f) {
+            val target = JoystickMath.computeTarget(
+                centerX = cfg.centerX.toFloat(),
+                centerY = cfg.centerY.toFloat(),
+                baseRadius = cfg.radius,
+                upPressed = joyUpPressed,
+                downPressed = joyDownPressed,
+                leftPressed = joyLeftPressed,
+                rightPressed = joyRightPressed,
+                oppositeCancellation = cfg.oppositeCancellation,
+                shiftWalkActive = shiftWasdMode && shiftPressed
+            )
+            if (target == null) {
                 if (joyTouchDown) {
                     joyTouchDown = false
                     liftPos = joyCurX to joyCurY
@@ -1252,16 +1213,9 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
                 return@synchronized
             }
 
-            val mag = hypot(vx, vy)
-            if (mag > 1f) {
-                vx /= mag
-                vy /= mag
-            }
-            val walkScale = if (shiftWasdMode && shiftPressed) 0.45f else 1.0f
-            val radius = cfg.radius.coerceAtLeast(20).toFloat() * walkScale
             val cx = cfg.centerX.toFloat()
             val cy = cfg.centerY.toFloat()
-            val (tx, ty) = applyRandomOffset(cx + vx * radius, cy + vy * radius, randomJoyEnabled, randomJoyRadius)
+            val (tx, ty) = applyRandomOffset(target.targetX, target.targetY, randomJoyEnabled, randomJoyRadius)
 
             if (!joyTouchDown) {
                 joyTouchDown = true
