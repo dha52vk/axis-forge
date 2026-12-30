@@ -249,6 +249,53 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         }
     }
 
+    private val fullBackupExportLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        runCatching {
+            contentResolver.openOutputStream(uri)?.use { out ->
+                com.dha.axisforge.backup.FullBackupManager.exportBackup(this, out)
+            } ?: error("Cannot open output stream")
+        }.onSuccess { summary ->
+            Toast.makeText(
+                this,
+                getString(R.string.backup_done, summary.prefFilesCount, summary.assetFilesCount),
+                Toast.LENGTH_LONG
+            ).show()
+        }.onFailure { err ->
+            Toast.makeText(
+                this,
+                getString(R.string.backup_failed, err.message ?: err.javaClass.simpleName),
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    private val fullBackupImportLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        runCatching {
+            contentResolver.openInputStream(uri)?.use { ins ->
+                com.dha.axisforge.backup.FullBackupManager.importBackup(this, ins)
+            } ?: error("Cannot open input stream")
+        }.onSuccess { summary ->
+            Toast.makeText(
+                this,
+                getString(R.string.backup_restore_done, summary.prefFilesCount, summary.assetFilesCount),
+                Toast.LENGTH_LONG
+            ).show()
+            recreate()
+        }.onFailure { err ->
+            Toast.makeText(
+                this,
+                getString(R.string.backup_restore_failed, err.message ?: err.javaClass.simpleName),
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
     private val importFloatIconLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -1343,6 +1390,58 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
             orientation = LinearLayout.VERTICAL
             addView(v)
         }
+
+        // Hallmark Darkroom Backup & Restore segmented strip (36dp flat, 1dp vertical divider)
+        scrollContent.addView(TextView(this).apply {
+            text = getString(R.string.backup_section_title)
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.af_text_muted))
+            textSize = 12f
+            typeface = mediumType
+            setPadding(0, dp(12), 0, dp(6))
+        })
+        val backupStrip = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundResource(R.drawable.bg_af_btn)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(36)
+            )
+        }
+        val btnFullBackup = TextView(this).apply {
+            text = getString(R.string.backup_full_btn)
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.af_text))
+            textSize = 13f
+            typeface = mediumType
+            gravity = Gravity.CENTER
+            isClickable = true
+            isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
+            setOnClickListener {
+                val stamp = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date())
+                fullBackupExportLauncher.launch("AxisForge-backup-$stamp.zip")
+            }
+        }
+        val btnRestoreBackup = TextView(this).apply {
+            text = getString(R.string.backup_restore_btn)
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.af_text))
+            textSize = 13f
+            typeface = mediumType
+            gravity = Gravity.CENTER
+            isClickable = true
+            isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
+            setOnClickListener {
+                fullBackupImportLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+            }
+        }
+        backupStrip.addView(btnFullBackup)
+        backupStrip.addView(View(this).apply {
+            setBackgroundColor(ContextCompat.getColor(this@MainActivity, R.color.af_stroke))
+            layoutParams = LinearLayout.LayoutParams(dp(1), LinearLayout.LayoutParams.MATCH_PARENT)
+        })
+        backupStrip.addView(btnRestoreBackup)
+        scrollContent.addView(backupStrip)
+
         val exitBtn = AppCompatButton(this).apply {
             text = getString(R.string.exit_app)
             isAllCaps = false

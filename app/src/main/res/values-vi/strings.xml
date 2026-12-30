@@ -359,5 +359,12 @@ Cao: Nặng hơn"</string>
     <string name="editor_inspector_edit">Sửa nút</string>
     <string name="editor_inspector_increase">Tăng cỡ</string>
     <string name="show_debug_hud">Debug HUD</string>
+    <string name="backup_done">Đã sao lưu (%1$d tệp cấu hình, %2$d tài nguyên)</string>
+    <string name="backup_failed">Sao lưu thất bại: %1$s</string>
+    <string name="backup_full_btn">Sao lưu trọn gói</string>
+    <string name="backup_restore_btn">Khôi phục</string>
+    <string name="backup_restore_done">Đã khôi phục (%1$d tệp cấu hình, %2$d tài nguyên)</string>
+    <string name="backup_restore_failed">Khôi phục thất bại: %1$s</string>
+    <string name="backup_section_title">Sao lưu &amp; khôi phục</string>
     <string name="width_hint">Chiều rộng</string>
 </resources>

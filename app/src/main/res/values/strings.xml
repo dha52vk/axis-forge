@@ -379,5 +379,12 @@ Higher = Heavier Response"</string>
     <string name="editor_inspector_edit">Edit widget</string>
     <string name="editor_inspector_increase">Increase size</string>
     <string name="show_debug_hud">Debug HUD</string>
+    <string name="backup_done">Backup saved (%1$d prefs, %2$d assets)</string>
+    <string name="backup_failed">Backup failed: %1$s</string>
+    <string name="backup_full_btn">Full backup</string>
+    <string name="backup_restore_btn">Restore backup</string>
+    <string name="backup_restore_done">Restored (%1$d prefs, %2$d assets)</string>
+    <string name="backup_restore_failed">Restore failed: %1$s</string>
+    <string name="backup_section_title">Backup &amp; restore</string>
     <string name="width_hint">Width</string>
 </resources>
