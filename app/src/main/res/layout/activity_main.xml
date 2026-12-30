@@ -18,24 +18,15 @@
         android:orientation="horizontal">
 
         <ImageView
-            android:layout_width="28dp"
-            android:layout_height="28dp"
-            android:contentDescription="@string/about_product_name"
-            android:scaleType="fitCenter"
-            android:src="@drawable/ic_axisforge_mark" />
-
-        <TextView
-            android:id="@+id/titleText"
+            android:id="@+id/brandLockup"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
+            android:layout_height="32dp"
+            android:layout_marginEnd="12dp"
             android:layout_weight="1"
-            android:ellipsize="end"
-            android:fontFamily="sans-serif-medium"
-            android:singleLine="true"
-            android:text="@string/about_product_name"
-            android:textColor="@color/af_text"
-            android:textSize="18sp" />
+            android:adjustViewBounds="true"
+            android:contentDescription="@string/about_product_name"
+            android:scaleType="fitStart"
+            android:src="@drawable/horizontal_lockup" />
 
         <LinearLayout
             android:layout_width="wrap_content"
