@@ -17,7 +17,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import com.dha.axisforge.KeyPositionManager
+import com.dha.axisforge.model.KeyPositionManager
 import com.dha.axisforge.R
 import com.dha.axisforge.engine.EvdevKeyMapper
 import com.dha.axisforge.engine.MacroBlock

@@ -7,7 +7,7 @@ import android.os.HandlerThread
 import android.os.SystemClock
 import android.util.Log
 import com.dha.axisforge.IVDMapperService
-import com.dha.axisforge.KeyMapProfile
+import com.dha.axisforge.model.KeyMapProfile
 import com.dha.axisforge.NativeInputGrabber
 import com.dha.axisforge.engine.EvdevKeyMapper
 import com.dha.axisforge.engine.MacroEngine

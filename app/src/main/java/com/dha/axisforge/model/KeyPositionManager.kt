@@ -1,4 +1,4 @@
-package com.dha.axisforge
+package com.dha.axisforge.model
 
 import com.google.gson.reflect.TypeToken
 

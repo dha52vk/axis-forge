@@ -63,6 +63,7 @@ import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import com.dha.axisforge.engine.EvdevKeyMapper
 import com.dha.axisforge.engine.MacroBlock
+import com.dha.axisforge.model.KeyPositionManager
 import com.dha.axisforge.ui.widget.dp
 import com.dha.axisforge.engine.MacroEngine
 import com.dha.axisforge.engine.MacroScriptCodec

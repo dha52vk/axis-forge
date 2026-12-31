@@ -61,6 +61,7 @@ import androidx.recyclerview.widget.LinearSnapHelper
 import androidx.recyclerview.widget.RecyclerView
 import com.dha.axisforge.engine.EvdevKeyMapper
 import com.dha.axisforge.graphics.AngleTextureManager
+import com.dha.axisforge.ui.widget.GameListScrollbar
 import com.dha.axisforge.ui.widget.dp
 import com.dha.axisforge.graphics.DiagnosticsLogger
 import com.dha.axisforge.graphics.DisplayColorManager

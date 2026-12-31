@@ -1,10 +1,5 @@
-package com.dha.axisforge
+package com.dha.axisforge.model
 
-import com.dha.axisforge.model.AutoTapConfig
-import com.dha.axisforge.model.FpsCameraConfig
-import com.dha.axisforge.model.JoystickConfig
-import com.dha.axisforge.model.MacroConfig
-import com.dha.axisforge.model.MappedKey
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

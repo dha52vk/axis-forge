@@ -70,7 +70,7 @@
             android:textSize="13sp"
             android:visibility="gone" />
 
-        <com.dha.axisforge.GameListScrollbar
+        <com.dha.axisforge.ui.widget.GameListScrollbar
             android:id="@+id/pickerScrollbar"
             android:layout_width="20dp"
             android:layout_height="match_parent"

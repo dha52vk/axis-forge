@@ -1,13 +1,5 @@
-package com.dha.axisforge
+package com.dha.axisforge.model
 
-import com.dha.axisforge.model.AutoTapConfig
-import com.dha.axisforge.model.FpsCameraConfig
-import com.dha.axisforge.model.JoystickConfig
-import com.dha.axisforge.model.MacroConfig
-import com.dha.axisforge.model.MappedKey
-import com.dha.axisforge.model.RadialConfig
-import com.dha.axisforge.model.ReleaseTapConfig
-import com.dha.axisforge.model.VirtualMouseConfig
 import org.json.JSONArray
 import org.json.JSONObject
 

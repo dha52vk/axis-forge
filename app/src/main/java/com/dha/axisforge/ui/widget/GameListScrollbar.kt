@@ -1,4 +1,4 @@
-package com.dha.axisforge
+package com.dha.axisforge.ui.widget
 
 import android.content.Context
 import android.util.AttributeSet
@@ -10,7 +10,7 @@ import android.widget.FrameLayout
 import android.widget.ListView
 import android.widget.ScrollView
 import androidx.recyclerview.widget.RecyclerView
-import com.dha.axisforge.ui.widget.dp
+import com.dha.axisforge.R
 
 class GameListScrollbar @JvmOverloads constructor(
     context: Context,

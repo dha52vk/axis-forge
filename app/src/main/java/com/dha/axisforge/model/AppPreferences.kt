@@ -2,8 +2,6 @@ package com.dha.axisforge.model
 
 import android.content.Context
 import android.content.SharedPreferences
-import com.dha.axisforge.KeyMapProfile
-import com.dha.axisforge.KeyPositionManager
 import com.dha.axisforge.engine.EvdevKeyMapper
 import com.google.gson.Gson
 import org.json.JSONArray
