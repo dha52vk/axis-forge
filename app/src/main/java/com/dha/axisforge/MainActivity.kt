@@ -67,6 +67,7 @@ import com.dha.axisforge.service.DiagnosticsLogger
 import com.dha.axisforge.graphics.DisplayColorManager
 import com.dha.axisforge.graphics.ResolutionDpiManager
 import com.dha.axisforge.ui.main.MainGraphicsDialogs
+import com.dha.axisforge.ui.main.MainSlotDialogs
 import com.dha.axisforge.model.AppPreferences
 import com.dha.axisforge.model.ColorSettings
 import com.dha.axisforge.model.GameEntry
@@ -1814,273 +1815,30 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         }
     }
 
-    private fun showSlotManagerDialog(pkg: String) {
-        val mediumType = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.bg_af_card)
-            setPadding(dp(16), dp(16), dp(16), dp(16))
+    private val slotDialogHost = object : MainSlotDialogs.Host {
+        override fun onRequestExport(pkg: String, slots: List<Int>) {
+            pendingExportPkg = pkg
+            pendingExportSlots = slots
+            exportMappingLauncher.launch("${pkg}_mappings.json")
         }
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setBackgroundResource(R.drawable.bg_af_arcade_header)
-            setPadding(0, 0, 0, dp(8))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(44)
-            ).apply { bottomMargin = dp(12) }
+
+        override fun onRequestImport(pkg: String) {
+            pendingImportPkg = pkg
+            importMappingLauncher.launch(arrayOf("application/json", "*/*"))
         }
-        header.addView(TextView(this).apply {
-            text = getString(R.string.section_config_title)
-            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.af_text))
-            textSize = 16f
-            typeface = mediumType
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        val closeBtn = ImageView(this).apply {
-            setImageResource(R.drawable.ic_af_close)
-            setColorFilter(ContextCompat.getColor(this@MainActivity, R.color.af_text_secondary))
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-            contentDescription = getString(R.string.close)
-            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
+
+        override fun onSlotsChanged(pkg: String) {
+            activeOptionEntry?.let { refreshOptionsSlotLabel(it.packageName) }
+            gameRecycler?.adapter?.notifyDataSetChanged()
         }
-        header.addView(closeBtn)
-        root.addView(header)
 
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        override fun showConfirmDelete(title: String, message: String, onConfirm: () -> Unit) {
+            showConfirmDeleteDialog(title, message, onConfirm)
         }
-        root.addView(ScrollView(this).apply {
-            isVerticalScrollBarEnabled = false
-            addView(container)
-        })
-
-        val dlg = AlertDialog.Builder(this).setView(root).create()
-        dlg.window?.setBackgroundDrawableResource(android.R.color.transparent)
-        closeBtn.setOnClickListener { dlg.dismiss() }
-
-        val textPrimary = ContextCompat.getColor(this, R.color.af_text)
-        val textSecondary = ContextCompat.getColor(this, R.color.af_text_secondary)
-        val textMuted = ContextCompat.getColor(this, R.color.af_text_muted)
-        val onAccent = ContextCompat.getColor(this, R.color.vdm_on_accent)
-        val strokeColor = ContextCompat.getColor(this, R.color.af_stroke)
-        val dangerColor = ContextCompat.getColor(this, R.color.af_danger)
-
-        fun refresh() {
-            container.removeAllViews()
-            val count = AppPreferences.getSlotCount(this, pkg)
-            val active = AppPreferences.getActiveSlot(this, pkg)
-
-            for (slot in 1..count) {
-                val slotName = AppPreferences.getSlotName(this, pkg, slot)
-                val isActive = (slot == active)
-                val row = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply { bottomMargin = dp(8) }
-                }
-                val selectBtn = AppCompatButton(this).apply {
-                    text = if (isActive) "$slot. $slotName" else "$slot. $slotName"
-                    isAllCaps = false
-                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                    setPadding(dp(12), 0, dp(12), 0)
-                    setTextColor(if (isActive) textPrimary else textSecondary)
-                    textSize = 13f
-                    typeface = mediumType
-                    stateListAnimator = null
-                    setBackgroundResource(if (isActive) R.drawable.bg_af_slot_active else R.drawable.bg_af_btn)
-                    layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
-                    setOnClickListener {
-                        AppPreferences.setActiveSlot(this@MainActivity, pkg, slot)
-                        activeOptionEntry?.let { refreshOptionsSlotLabel(it.packageName) }
-                        gameRecycler?.adapter?.notifyDataSetChanged()
-                        refresh()
-                    }
-                }
-                val renameBtn = ImageView(this).apply {
-                    setImageResource(R.drawable.ic_af_edit)
-                    setColorFilter(textSecondary)
-                    setPadding(dp(12), dp(12), dp(12), dp(12))
-                    setBackgroundResource(R.drawable.bg_af_btn)
-                    contentDescription = getString(R.string.mapping_rename)
-                    layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(8) }
-                    setOnClickListener {
-                        val et = EditText(this@MainActivity).apply {
-                            setText(slotName)
-                            hint = getString(R.string.mapping_name_hint)
-                            setTextColor(textPrimary)
-                            setHintTextColor(textMuted)
-                            setPadding(dp(12), dp(10), dp(12), dp(10))
-                            setBackgroundResource(R.drawable.bg_af_btn)
-                            isSingleLine = true
-                        }
-                        val wrap = LinearLayout(this@MainActivity).apply {
-                            setPadding(dp(16), dp(12), dp(16), dp(4))
-                            addView(et, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44)))
-                        }
-                        AlertDialog.Builder(this@MainActivity)
-                            .setTitle(R.string.mapping_rename)
-                            .setView(wrap)
-                            .setPositiveButton(R.string.save) { _, _ ->
-                                val newName = et.text.toString().trim()
-                                if (newName.isNotEmpty()) {
-                                    AppPreferences.setSlotName(this@MainActivity, pkg, slot, newName)
-                                    activeOptionEntry?.let { refreshOptionsSlotLabel(it.packageName) }
-                                    gameRecycler?.adapter?.notifyDataSetChanged()
-                                    refresh()
-                                }
-                            }
-                            .setNegativeButton(R.string.cancel, null)
-                            .show()
-                    }
-                }
-                row.addView(selectBtn)
-                row.addView(renameBtn)
-                if (count > 1) {
-                    val delBtn = ImageView(this).apply {
-                        setImageResource(R.drawable.ic_af_trash)
-                        setColorFilter(dangerColor)
-                        setPadding(dp(12), dp(12), dp(12), dp(12))
-                        setBackgroundResource(R.drawable.bg_af_arcade_row_danger)
-                        contentDescription = getString(R.string.remove)
-                        layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(8) }
-                        setOnClickListener {
-                            showConfirmDeleteDialog(
-                                getString(R.string.remove),
-                                getString(R.string.mapping_delete_confirm, slotName)
-                            ) {
-                                AppPreferences.deleteSlot(this@MainActivity, pkg, slot)
-                                activeOptionEntry?.let { refreshOptionsSlotLabel(it.packageName) }
-                                gameRecycler?.adapter?.notifyDataSetChanged()
-                                refresh()
-                            }
-                        }
-                    }
-                    row.addView(delBtn)
-                }
-                container.addView(row)
-            }
-
-            // Hairline rule separating slot list from actions
-            container.addView(
-                View(this).apply {
-                    setBackgroundColor(strokeColor)
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        dp(1)
-                    ).apply { topMargin = dp(4); bottomMargin = dp(12) }
-                }
-            )
-
-            // Primary action tier: + New (amber CTA) & Duplicate (hairline secondary)
-            val createRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                )
-            }
-            val btnNew = AppCompatButton(this).apply {
-                text = getString(R.string.mapping_new)
-                isAllCaps = false
-                setTextColor(onAccent)
-                textSize = 13f
-                typeface = mediumType
-                stateListAnimator = null
-                setBackgroundResource(R.drawable.bg_af_btn_primary)
-                layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(4) }
-                setOnClickListener {
-                    val created = AppPreferences.createSlot(this@MainActivity, pkg)
-                    if (created == null) {
-                        Toast.makeText(this@MainActivity, getString(R.string.mapping_limit, AppPreferences.MAX_MAPPING_SLOTS), Toast.LENGTH_SHORT).show()
-                    } else {
-                        AppPreferences.setActiveSlot(this@MainActivity, pkg, created)
-                        activeOptionEntry?.let { refreshOptionsSlotLabel(it.packageName) }
-                        gameRecycler?.adapter?.notifyDataSetChanged()
-                        refresh()
-                    }
-                }
-            }
-            val btnDup = AppCompatButton(this).apply {
-                text = getString(R.string.mapping_duplicate)
-                isAllCaps = false
-                setTextColor(textPrimary)
-                textSize = 13f
-                typeface = mediumType
-                stateListAnimator = null
-                setBackgroundResource(R.drawable.bg_af_btn)
-                layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4) }
-                setOnClickListener {
-                    val created = AppPreferences.duplicateSlot(this@MainActivity, pkg, AppPreferences.getActiveSlot(this@MainActivity, pkg))
-                    if (created == null) {
-                        Toast.makeText(this@MainActivity, getString(R.string.mapping_limit, AppPreferences.MAX_MAPPING_SLOTS), Toast.LENGTH_SHORT).show()
-                    } else {
-                        AppPreferences.setActiveSlot(this@MainActivity, pkg, created)
-                        activeOptionEntry?.let { refreshOptionsSlotLabel(it.packageName) }
-                        gameRecycler?.adapter?.notifyDataSetChanged()
-                        refresh()
-                    }
-                }
-            }
-            createRow.addView(btnNew)
-            createRow.addView(btnDup)
-            container.addView(createRow)
-
-            // Secondary utility tier: segmented Import | Export strip
-            val ioRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setBackgroundResource(R.drawable.bg_af_btn)
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    dp(36)
-                ).apply { topMargin = dp(8) }
-            }
-            val btnImport = AppCompatButton(this).apply {
-                setText(R.string.import_setting)
-                isAllCaps = false
-                setTextColor(textSecondary)
-                textSize = 12f
-                typeface = mediumType
-                stateListAnimator = null
-                setBackgroundColor(Color.TRANSPARENT)
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
-                setOnClickListener {
-                    dlg.dismiss()
-                    pendingImportPkg = pkg
-                    importMappingLauncher.launch(arrayOf("application/json", "*/*"))
-                }
-            }
-            val ioDivider = View(this).apply {
-                setBackgroundColor(strokeColor)
-                layoutParams = LinearLayout.LayoutParams(dp(1), dp(20))
-            }
-            val btnExport = AppCompatButton(this).apply {
-                setText(R.string.export_setting)
-                isAllCaps = false
-                setTextColor(textSecondary)
-                textSize = 12f
-                typeface = mediumType
-                stateListAnimator = null
-                setBackgroundColor(Color.TRANSPARENT)
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
-                setOnClickListener {
-                    dlg.dismiss()
-                    showExportMappingsDialog(pkg)
-                }
-            }
-            ioRow.addView(btnImport)
-            ioRow.addView(ioDivider)
-            ioRow.addView(btnExport)
-            container.addView(ioRow)
-        }
-        refresh()
-        dlg.show()
     }
+
+    private fun showSlotManagerDialog(pkg: String) =
+        MainSlotDialogs.showSlotManagerDialog(this, pkg, slotDialogHost)
 
     private fun showMissingPermissionsDialog(entry: GameEntry) {
         val v = layoutInflater.inflate(R.layout.dialog_missing_permissions, null)
@@ -2287,113 +2045,11 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         dialog.show()
     }
 
-    private fun showExportMappingsDialog(pkg: String) {
-        val v = layoutInflater.inflate(R.layout.dialog_export_mappings, null)
-        val dialog = AlertDialog.Builder(this).setView(v).create()
-        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
-        val list = v.findViewById<LinearLayout>(R.id.exportMappingList)
-        v.findViewById<TextView>(R.id.exportMappingTitle).setText(R.string.select_mappings_to_export)
-        val count = AppPreferences.getSlotCount(this, pkg)
-        val selected = mutableSetOf<Int>()
-        for (slot in 1..count) {
-            selected.add(slot)
-            val row = layoutInflater.inflate(R.layout.item_export_mapping, list, false)
-            val name = row.findViewById<TextView>(R.id.exportMappingName)
-            val checkBox = row.findViewById<View>(R.id.exportMappingCheckBox)
-            val check = row.findViewById<ImageView>(R.id.exportMappingCheck)
-            name.text = AppPreferences.getSlotName(this, pkg, slot)
-            fun syncCheck() {
-                val isChecked = selected.contains(slot)
-                checkBox.isSelected = isChecked
-                check.visibility = if (isChecked) View.VISIBLE else View.GONE
-            }
-            syncCheck()
-            row.setOnClickListener {
-                if (selected.contains(slot)) selected.remove(slot) else selected.add(slot)
-                syncCheck()
-            }
-            list.addView(row)
-        }
-        v.findViewById<View>(R.id.exportMappingCancel).setOnClickListener { dialog.dismiss() }
-        v.findViewById<View>(R.id.exportMappingConfirm).setOnClickListener {
-            if (selected.isEmpty()) {
-                Toast.makeText(this, R.string.select_at_least_one_mapping, Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
-            pendingExportPkg = pkg
-            pendingExportSlots = selected.sorted()
-            dialog.dismiss()
-            exportMappingLauncher.launch("${pkg}_mappings.json")
-        }
-        dialog.show()
-    }
+    private fun showExportMappingsDialog(pkg: String) =
+        MainSlotDialogs.showExportMappingsDialog(this, pkg, slotDialogHost)
 
-    private fun showImportSelectionDialog(pkg: String, rootJson: JSONObject, slots: List<Pair<Int, JSONObject>>) {
-        if (slots.isEmpty()) {
-            Toast.makeText(this, R.string.import_failed, Toast.LENGTH_SHORT).show()
-            return
-        }
-        val v = layoutInflater.inflate(R.layout.dialog_export_mappings, null)
-        val dialog = AlertDialog.Builder(this).setView(v).create()
-        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
-        val list = v.findViewById<LinearLayout>(R.id.exportMappingList)
-        v.findViewById<TextView>(R.id.exportMappingTitle).setText(R.string.select_mappings_to_import)
-        v.findViewById<Button>(R.id.exportMappingConfirm).setText(R.string.import_setting)
-        val selected = mutableSetOf<Int>()
-        slots.forEachIndexed { idx, (_, obj) ->
-            selected.add(idx)
-            val row = layoutInflater.inflate(R.layout.item_export_mapping, list, false)
-            val slotName = obj.optString("slot_name", "").trim().ifEmpty { "mapping" }.take(16)
-            row.findViewById<TextView>(R.id.exportMappingName).text = "${idx + 1}. $slotName"
-            val checkBox = row.findViewById<View>(R.id.exportMappingCheckBox)
-            val check = row.findViewById<ImageView>(R.id.exportMappingCheck)
-            fun syncCheck() {
-                val isChecked = selected.contains(idx)
-                checkBox.isSelected = isChecked
-                check.visibility = if (isChecked) View.VISIBLE else View.GONE
-            }
-            syncCheck()
-            row.setOnClickListener {
-                if (selected.contains(idx)) selected.remove(idx) else selected.add(idx)
-                syncCheck()
-            }
-            list.addView(row)
-        }
-        v.findViewById<View>(R.id.exportMappingCancel).setOnClickListener { dialog.dismiss() }
-        v.findViewById<View>(R.id.exportMappingConfirm).setOnClickListener {
-            if (selected.isEmpty()) {
-                Toast.makeText(this, R.string.select_at_least_one_mapping, Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
-            val existingCount = if (AppPreferences.hasAnySlotData(this, pkg)) AppPreferences.getSlotCount(this, pkg) else 0
-            if (existingCount + selected.size > AppPreferences.MAX_MAPPING_SLOTS) {
-                Toast.makeText(
-                    this,
-                    getString(R.string.mapping_limit, AppPreferences.MAX_MAPPING_SLOTS),
-                    Toast.LENGTH_SHORT
-                ).show()
-                return@setOnClickListener
-            }
-            AppPreferences.importSettingsFromJson(this, pkg, rootJson)
-            var count = existingCount
-            var firstImportedSlot = 0
-            selected.sorted().forEach { idx ->
-                val obj = slots[idx].second
-                count++
-                AppPreferences.importSlotFromJson(this, pkg, obj, count)
-                if (firstImportedSlot == 0) firstImportedSlot = count
-            }
-            AppPreferences.setSlotCount(this, pkg, count)
-            if (existingCount == 0 && firstImportedSlot > 0) {
-                AppPreferences.setActiveSlot(this, pkg, firstImportedSlot)
-            }
-            activeOptionEntry?.let { refreshOptionsSlotLabel(it.packageName) }
-            gameRecycler?.adapter?.notifyDataSetChanged()
-            Toast.makeText(this, R.string.import_done, Toast.LENGTH_SHORT).show()
-            dialog.dismiss()
-        }
-        dialog.show()
-    }
+    private fun showImportSelectionDialog(pkg: String, rootJson: JSONObject, slots: List<Pair<Int, JSONObject>>) =
+        MainSlotDialogs.showImportSelectionDialog(this, pkg, rootJson, slots, slotDialogHost)
 
     private fun showResolutionPickerDialog(pkg: String) =
         MainGraphicsDialogs.showResolutionPickerDialog(this, pkg)
