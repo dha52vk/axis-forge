@@ -36,6 +36,7 @@ struct InputDeviceEntry {
 struct MouseBatchState {
     int32_t dx;
     int32_t dy;
+    int32_t count;
     int64_t nextFlushNs;
 };
 
@@ -148,9 +149,12 @@ static void* reader_thread_func(void* /*arg*/) {
 
     auto flushMouse = [&](int idx) {
         if ((mouseBatch[idx].dx | mouseBatch[idx].dy) != 0) {
-            emitEvent(2, 2, mouseBatch[idx].dx, mouseBatch[idx].dy);
+            int32_t c = mouseBatch[idx].count > 0 ? mouseBatch[idx].count : 1;
+            if (c > 255) c = 255;
+            emitEvent(2, (c << 8) | 2, mouseBatch[idx].dx, mouseBatch[idx].dy);
             mouseBatch[idx].dx = 0;
             mouseBatch[idx].dy = 0;
+            mouseBatch[idx].count = 0;
         }
     };
 
@@ -196,6 +200,10 @@ static void* reader_thread_func(void* /*arg*/) {
                                 if (ev.code == REL_X) mouseBatch[i].dx += ev.value;
                                 else if (ev.code == REL_Y) mouseBatch[i].dy += ev.value;
                                 else emitEvent(0, static_cast<jint>(ev.type), static_cast<jint>(ev.code), static_cast<jint>(ev.value));
+                            } else if (ev.type == EV_SYN && ev.code == SYN_REPORT) {
+                                if ((mouseBatch[i].dx | mouseBatch[i].dy) != 0) {
+                                    mouseBatch[i].count++;
+                                }
                             } else if (ev.type == EV_KEY) {
                                 flushMouse(i);
                                 emitEvent(0, static_cast<jint>(ev.type), static_cast<jint>(ev.code), static_cast<jint>(ev.value));
