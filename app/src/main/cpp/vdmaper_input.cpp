@@ -29,7 +29,7 @@ static constexpr int STOP_TIMEOUT_MS = 150;
 struct InputDeviceEntry {
     int fd;
     int type; // 0 = mouse, 1 = keyboard
-    bool grabbed;
+    volatile bool grabbed;
     char path[64];
 };
 
@@ -257,21 +257,34 @@ static void* reader_thread_func(void* /*arg*/) {
 
             // Passive touchscreen listener (never grabbed)
             if (touchIdx >= 0 && fds[touchIdx].fd >= 0) {
+                auto resetPhysTouch = [&]() {
+                    activeMtSlots = 0;
+                    if (physTouchDown) {
+                        physTouchDown = false;
+                        emitEvent(5, 0, 0, 0);
+                    }
+                };
                 if ((fds[touchIdx].revents & (POLLERR | POLLHUP | POLLNVAL)) != 0) {
                     fds[touchIdx].fd = -1;
                     fds[touchIdx].revents = 0;
+                    resetPhysTouch();
                 } else if ((fds[touchIdx].revents & POLLIN) != 0) {
                     while (!g_stop_requested) {
                         ssize_t bytesRead = read(fds[touchIdx].fd, events, sizeof(events));
                         if (bytesRead < 0) {
-                            if (errno == ENODEV) fds[touchIdx].fd = -1;
+                            if (errno == ENODEV) {
+                                fds[touchIdx].fd = -1;
+                                resetPhysTouch();
+                            }
                             break;
                         }
                         if (bytesRead == 0) break;
                         int count = static_cast<int>(bytesRead / static_cast<ssize_t>(sizeof(struct input_event)));
                         for (int e = 0; e < count; ++e) {
                             const struct input_event& ev = events[e];
-                            if (ev.type == EV_KEY && ev.code == BTN_TOUCH) {
+                            if (ev.type == EV_SYN && ev.code == SYN_DROPPED) {
+                                resetPhysTouch();
+                            } else if (ev.type == EV_KEY && ev.code == BTN_TOUCH) {
                                 seenBtnTouch = true;
                                 bool nowDown = (ev.value != 0);
                                 if (nowDown != physTouchDown) {
