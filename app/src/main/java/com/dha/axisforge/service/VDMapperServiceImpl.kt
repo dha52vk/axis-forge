@@ -132,6 +132,7 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
     private var evMappingTarget = 0
 
     // Key & loop tracking
+    private val pointerLock = Any()
     private val autoTapPtrSeq = java.util.concurrent.atomic.AtomicLong(0L)
     private val radialPtrSeq = java.util.concurrent.atomic.AtomicLong(0L)
     private val activeKeyPointers = ConcurrentHashMap<Long, Pair<Float, Float>>()
@@ -173,10 +174,10 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
                     if (!active || capturingKey) return@execute
                     if (shouldType != typingMode) {
                         typingMode = shouldType
+                        grabber.setTypingMode(shouldType)
                         if (shouldType) {
                             releaseAllHeldInputs()
                         }
-                        grabber.setTypingMode(shouldType)
                         logDiag("IME typingMode=$shouldType")
                     }
                 }
@@ -248,19 +249,11 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
         active = false
         physicalTouching = false
         touchWarningActive = false
-        fpsAimController.resetAds()
         handler.removeCallbacks(resumeAfterTouchRunnable)
         fpsAimController.cancelPendingRecenter()
         handler.removeCallbacks(regrabRunnable)
         handler.removeCallbacks(imeCheckRunnable)
-        macroEngine.stopAll()
-        autoTapFlags.values.forEach { it.set(false) }
-        autoTapFlags.clear()
-        activeRadials.clear()
-        activeKeyPointers.clear()
-        pressedKeys.clear()
-        joystickController.reset()
-        fpsAimController.liftAimPointer()
+        releaseAllHeldInputs()
         injector.cancelAll()
         grabber.stop()
         logDiag("stopService")
@@ -269,7 +262,9 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
     override fun updateProfile(profileJson: String?) {
         if (profileJson.isNullOrBlank()) return
         runCatching {
-            profile = KeyMapProfile.fromJsonString(profileJson)
+            val next = KeyMapProfile.fromJsonString(profileJson)
+            releaseAllHeldInputs()
+            profile = next
             if (profile.fpsCamera.displayDensityDpi > 0) {
                 densityDpi = profile.fpsCamera.displayDensityDpi
             }
@@ -389,10 +384,10 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
 
     override fun setTypingMode(enabled: Boolean) {
         typingMode = enabled
+        grabber.setTypingMode(enabled)
         if (enabled) {
             releaseAllHeldInputs()
         }
-        grabber.setTypingMode(enabled)
         logDiag("setTypingMode($enabled)")
     }
 
@@ -404,15 +399,24 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
     }
 
     private fun releaseAllHeldInputs() {
-        joystickController.reset()
-        fpsAimController.liftAimPointer()
-        val toRelease = activeKeyPointers.entries.toList()
-        activeKeyPointers.clear()
-        toRelease.forEach { (ptrId, pos) ->
-            injector.up(ptrId, pos.first, pos.second)
+        macroEngine.stopAll()
+        autoTapFlags.values.forEach { it.set(false) }
+        autoTapFlags.clear()
+        activeRadials.values.forEach { injector.up(it.pointerId, it.curX, it.curY) }
+        activeRadials.clear()
+        synchronized(pointerLock) {
+            val toRelease = activeKeyPointers.entries.toList()
+            activeKeyPointers.clear()
+            toRelease.forEach { (ptrId, pos) ->
+                injector.up(ptrId, pos.first, pos.second)
+            }
         }
+        releaseVirtualMouseIfDown()
         pressedKeys.clear()
+        fpsAimController.resetAds()
+        joystickController.reset()
         joystickController.clearShift()
+        fpsAimController.liftAimPointer()
     }
 
     override fun isMapperPaused(): Boolean = paused
@@ -502,18 +506,7 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
     }
 
     override fun prepareMappingSwitch() {
-        macroEngine.stopAll()
-        autoTapFlags.values.forEach { it.set(false) }
-        autoTapFlags.clear()
-        activeRadials.values.forEach { injector.up(it.pointerId, it.curX, it.curY) }
-        activeRadials.clear()
-        activeKeyPointers.forEach { (ptrId, pos) -> injector.up(ptrId, pos.first, pos.second) }
-        activeKeyPointers.clear()
-        releaseVirtualMouseIfDown()
-        pressedKeys.clear()
-        fpsAimController.resetAds()
-        joystickController.reset()
-        fpsAimController.liftAimPointer()
+        releaseAllHeldInputs()
     }
 
     override fun setFpsMode(enabled: Boolean) {
@@ -654,8 +647,10 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
             .forEachIndexed { idx, mk ->
                 if (mk.actionType == KeyActionType.TAP || mk.actionType == KeyActionType.HOLD) {
                     val ptrId = PTR_KEY_BASE + (((key.hashCode() and 0x7fffffff) % 10000).toLong() * 10L) + idx
-                    activeKeyPointers.remove(ptrId)?.let { prev ->
-                        injector.up(ptrId, prev.first, prev.second)
+                    synchronized(pointerLock) {
+                        activeKeyPointers.remove(ptrId)?.let { prev ->
+                            injector.up(ptrId, prev.first, prev.second)
+                        }
                     }
                 }
             }
@@ -685,6 +680,8 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
             return
         }
 
+        if (physicalTouching) return
+
         // Active radial drag overrides camera look while held
         if (activeRadials.isNotEmpty()) {
             val now = SystemClock.uptimeMillis()
@@ -702,7 +699,6 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
             return
         }
 
-        if (physicalTouching) return
         val cfg = profile.fpsCamera
         if (fpsMode && cfg.enabled) {
             fpsAimController.handleMouseDelta(dx, dy, count)
@@ -738,6 +734,7 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
         if (touching) {
             touchWarningActive = true
             handler.removeCallbacks(resumeAfterTouchRunnable)
+            activeRadials.clear()
             injector.cancelAll()
             fpsAimController.cancelForPhysicalTouch()
             joystickController.cancelForPhysicalTouch()
@@ -754,8 +751,11 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
             touchWarningActive = false
             return
         }
-        activeKeyPointers.forEach { (ptrId, pos) ->
-            injector.down(ptrId, pos.first, pos.second)
+        synchronized(pointerLock) {
+            if (physicalTouching || !active || paused || inputDisabled) return
+            activeKeyPointers.forEach { (ptrId, pos) ->
+                injector.down(ptrId, pos.first, pos.second)
+            }
         }
         joystickController.resumeIfHeld()
         if (fpsMode && profile.fpsCamera.enabled) {
@@ -907,13 +907,17 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
             KeyActionType.TAP, KeyActionType.HOLD -> {
                 if (pressed) {
                     val (rx, ry) = applyRandomOffset(mk.x.toFloat(), mk.y.toFloat(), randomClickEnabled, randomClickRadius)
-                    activeKeyPointers[ptrId] = rx to ry
-                    injector.down(ptrId, rx, ry)
+                    synchronized(pointerLock) {
+                        activeKeyPointers[ptrId] = rx to ry
+                        if (!physicalTouching) injector.down(ptrId, rx, ry)
+                    }
                 } else {
-                    val prev = activeKeyPointers.remove(ptrId)
-                    val px = prev?.first ?: mk.x.toFloat()
-                    val py = prev?.second ?: mk.y.toFloat()
-                    injector.up(ptrId, px, py)
+                    synchronized(pointerLock) {
+                        val prev = activeKeyPointers.remove(ptrId)
+                        val px = prev?.first ?: mk.x.toFloat()
+                        val py = prev?.second ?: mk.y.toFloat()
+                        injector.up(ptrId, px, py)
+                    }
                 }
             }
             KeyActionType.SWIPE -> {
@@ -927,13 +931,15 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
             }
             KeyActionType.TOGGLE -> {
                 if (pressed) {
-                    val existing = activeKeyPointers.remove(ptrId)
-                    if (existing != null) {
-                        injector.up(ptrId, existing.first, existing.second)
-                    } else {
-                        val (rx, ry) = applyRandomOffset(mk.x.toFloat(), mk.y.toFloat(), randomClickEnabled, randomClickRadius)
-                        activeKeyPointers[ptrId] = rx to ry
-                        injector.down(ptrId, rx, ry)
+                    synchronized(pointerLock) {
+                        val existing = activeKeyPointers.remove(ptrId)
+                        if (existing != null) {
+                            injector.up(ptrId, existing.first, existing.second)
+                        } else {
+                            val (rx, ry) = applyRandomOffset(mk.x.toFloat(), mk.y.toFloat(), randomClickEnabled, randomClickRadius)
+                            activeKeyPointers[ptrId] = rx to ry
+                            if (!physicalTouching) injector.down(ptrId, rx, ry)
+                        }
                     }
                 }
             }
