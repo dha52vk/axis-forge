@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.net.Uri
+import android.provider.Settings
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
@@ -232,11 +233,15 @@ object MainUtilityDialogs {
                         }
                     is UpdateChecker.CheckResult.Error ->
                         if (manual) {
-                            Toast.makeText(
-                                activity,
-                                "${activity.getString(R.string.update_check_failed)} (${result.message})",
-                                Toast.LENGTH_LONG
-                            ).show()
+                            if (result.message.contains("UnknownHostException", ignoreCase = true)) {
+                                showNetworkBlockedDialog(activity)
+                            } else {
+                                Toast.makeText(
+                                    activity,
+                                    "${activity.getString(R.string.update_check_failed)} (${result.message})",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
                         }
                 }
             }
@@ -337,6 +342,84 @@ object MainUtilityDialogs {
         }
         footer.addView(btnLater)
         footer.addView(btnDownload)
+        root.addView(footer)
+        dlg.show()
+    }
+
+    private fun showNetworkBlockedDialog(activity: AppCompatActivity) {
+        val medium = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        val root = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_popup_panel)
+            setPadding(activity.dp(16), activity.dp(16), activity.dp(16), activity.dp(16))
+        }
+        val dlg = AlertDialog.Builder(activity).setView(root).create()
+        dlg.window?.setBackgroundDrawableResource(android.R.color.transparent)
+
+        root.addView(TextView(activity).apply {
+            text = activity.getString(R.string.update_network_blocked_title)
+            setTextColor(ContextCompat.getColor(activity, R.color.af_text))
+            textSize = 16f
+            typeface = medium
+            setPadding(0, 0, 0, activity.dp(8))
+        })
+        root.addView(View(activity).apply {
+            setBackgroundColor(ContextCompat.getColor(activity, R.color.af_stroke))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                activity.dp(1)
+            ).apply { bottomMargin = activity.dp(12) }
+        })
+        root.addView(TextView(activity).apply {
+            text = activity.getString(R.string.update_network_blocked_message)
+            setTextColor(ContextCompat.getColor(activity, R.color.af_text_secondary))
+            textSize = 13f
+            setLineSpacing(activity.dp(2).toFloat(), 1f)
+        })
+
+        val footer = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = activity.dp(16) }
+        }
+        val btnClose = AppCompatButton(activity).apply {
+            text = activity.getString(R.string.close)
+            isAllCaps = false
+            typeface = medium
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(activity, R.color.af_text))
+            setBackgroundResource(R.drawable.bg_af_btn)
+            stateListAnimator = null
+            layoutParams = LinearLayout.LayoutParams(0, activity.dp(40), 1f).apply {
+                marginEnd = activity.dp(8)
+            }
+            setOnClickListener { dlg.dismiss() }
+        }
+        val btnSettings = AppCompatButton(activity).apply {
+            text = activity.getString(R.string.open_app_settings)
+            isAllCaps = false
+            typeface = medium
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(activity, R.color.vdm_on_accent))
+            setBackgroundResource(R.drawable.bg_af_btn_primary)
+            stateListAnimator = null
+            layoutParams = LinearLayout.LayoutParams(0, activity.dp(40), 1f)
+            setOnClickListener {
+                runCatching {
+                    activity.startActivity(
+                        Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", activity.packageName, null)
+                        )
+                    )
+                }
+                dlg.dismiss()
+            }
+        }
+        footer.addView(btnClose)
+        footer.addView(btnSettings)
         root.addView(footer)
         dlg.show()
     }

@@ -13,6 +13,9 @@
     <string name="update_later">Later</string>
     <string name="update_up_to_date">You are on the latest version (v%1$s)</string>
     <string name="update_check_failed">Unable to check for updates</string>
+    <string name="update_network_blocked_title">Network access blocked</string>
+    <string name="update_network_blocked_message">Unable to reach GitHub. On some devices (such as Xiaomi / HyperOS), Wi-Fi or mobile data access for AxisForge may be turned off in App Info.</string>
+    <string name="open_app_settings">App settings</string>
     <string name="about_tagline">Keyboard and mouse mapping engine</string>
     <string name="about_version">Version %1$s</string>
     <string name="add_custom_resolution">Add</string>
