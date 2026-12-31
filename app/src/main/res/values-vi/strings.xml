@@ -5,6 +5,14 @@
     <string name="about_developer">Phát triển bởi</string>
     <string name="about_tagline">Bộ máy ánh xạ bàn phím và chuột</string>
     <string name="about_version">Phiên bản %1$s</string>
+    <string name="update_check_button">Kiểm tra cập nhật</string>
+    <string name="update_checking">Đang kiểm tra…</string>
+    <string name="update_available_title">Có bản cập nhật mới (%1$s)</string>
+    <string name="update_available_current">Hiện tại: v%1$s → Mới nhất: %2$s</string>
+    <string name="update_download">Tải xuống</string>
+    <string name="update_later">Để sau</string>
+    <string name="update_up_to_date">Bạn đang dùng phiên bản mới nhất (v%1$s)</string>
+    <string name="update_check_failed">Không thể kiểm tra cập nhật</string>
     <string name="add_custom_resolution">Thêm</string>
     <string name="add_game">Thêm game</string>
     <string name="aspect_ratio">Tỷ lệ màn hình</string>

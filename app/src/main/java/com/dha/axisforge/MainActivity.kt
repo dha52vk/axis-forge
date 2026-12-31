@@ -361,6 +361,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         }
         applyImmersiveStatusBar()
         MainPermissionsDialogs.maybeShowGameSpaceNotice(this)
+        MainUtilityDialogs.checkForUpdates(this, manual = false)
     }
 
     override fun onResume() {

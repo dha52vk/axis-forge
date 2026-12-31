@@ -96,9 +96,28 @@
         android:orientation="horizontal">
 
         <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/btnAboutCheckUpdate"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_af_btn"
+            android:fontFamily="sans-serif-medium"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minHeight="0dp"
+            android:stateListAnimator="@null"
+            android:text="@string/update_check_button"
+            android:textAllCaps="false"
+            android:textColor="@color/af_text"
+            android:textSize="13sp" />
+
+        <androidx.appcompat.widget.AppCompatButton
             android:id="@+id/btnAboutClose"
             style="@style/ResolutionPrimaryButton"
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
             android:text="@string/close" />
     </LinearLayout>
 </LinearLayout>

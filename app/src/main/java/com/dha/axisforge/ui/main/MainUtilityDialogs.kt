@@ -4,6 +4,7 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
+import android.net.Uri
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
@@ -16,7 +17,9 @@ import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
+import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.AppCompatButton
 import androidx.core.content.ContextCompat
@@ -24,6 +27,7 @@ import androidx.lifecycle.lifecycleScope
 import com.dha.axisforge.BuildConfig
 import com.dha.axisforge.R
 import com.dha.axisforge.model.GameEntry
+import com.dha.axisforge.service.UpdateChecker
 import com.dha.axisforge.ui.widget.GameListScrollbar
 import com.dha.axisforge.ui.widget.dp
 import kotlinx.coroutines.Dispatchers
@@ -185,8 +189,156 @@ object MainUtilityDialogs {
         val v = activity.layoutInflater.inflate(R.layout.dialog_about, null)
         val dialog = AlertDialog.Builder(activity).setView(v).create()
         v.findViewById<TextView>(R.id.aboutVersion).text = activity.getString(R.string.about_version, BuildConfig.VERSION_NAME)
+        val btnCheck = v.findViewById<TextView>(R.id.btnAboutCheckUpdate)
+        btnCheck.setOnClickListener {
+            checkForUpdates(activity, manual = true, triggerButton = btnCheck)
+        }
         v.findViewById<View>(R.id.btnAboutClose).setOnClickListener { dialog.dismiss() }
         dialog.show()
+    }
+
+    fun checkForUpdates(
+        activity: AppCompatActivity,
+        manual: Boolean,
+        triggerButton: TextView? = null
+    ) {
+        if (!manual && !UpdateChecker.shouldAutoCheck(activity)) return
+        val originalLabel = triggerButton?.text
+        if (manual && triggerButton != null) {
+            triggerButton.isEnabled = false
+            triggerButton.text = activity.getString(R.string.update_checking)
+        }
+        activity.lifecycleScope.launch(Dispatchers.IO) {
+            val result = UpdateChecker.checkLatest(BuildConfig.VERSION_NAME)
+            if (result !is UpdateChecker.CheckResult.Error) {
+                UpdateChecker.markChecked(activity)
+            }
+            withContext(Dispatchers.Main) {
+                if (activity.isFinishing || activity.isDestroyed) return@withContext
+                if (manual && triggerButton != null) {
+                    triggerButton.isEnabled = true
+                    triggerButton.text = originalLabel
+                }
+                when (result) {
+                    is UpdateChecker.CheckResult.UpdateAvailable ->
+                        showUpdateAvailableDialog(activity, result.release)
+                    is UpdateChecker.CheckResult.UpToDate ->
+                        if (manual) {
+                            Toast.makeText(
+                                activity,
+                                activity.getString(R.string.update_up_to_date, BuildConfig.VERSION_NAME),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    is UpdateChecker.CheckResult.Error ->
+                        if (manual) {
+                            Toast.makeText(
+                                activity,
+                                activity.getString(R.string.update_check_failed),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                }
+            }
+        }
+    }
+
+    private fun showUpdateAvailableDialog(
+        activity: AppCompatActivity,
+        release: UpdateChecker.ReleaseInfo
+    ) {
+        val medium = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        val root = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_popup_panel)
+            setPadding(activity.dp(16), activity.dp(16), activity.dp(16), activity.dp(16))
+        }
+        val dlg = AlertDialog.Builder(activity).setView(root).create()
+        dlg.window?.setBackgroundDrawableResource(android.R.color.transparent)
+
+        root.addView(TextView(activity).apply {
+            text = activity.getString(R.string.update_available_title, release.tagName)
+            setTextColor(ContextCompat.getColor(activity, R.color.af_text))
+            textSize = 16f
+            typeface = medium
+            setPadding(0, 0, 0, activity.dp(8))
+        })
+        root.addView(View(activity).apply {
+            setBackgroundColor(ContextCompat.getColor(activity, R.color.af_stroke))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                activity.dp(1)
+            ).apply { bottomMargin = activity.dp(12) }
+        })
+        root.addView(TextView(activity).apply {
+            text = activity.getString(
+                R.string.update_available_current,
+                BuildConfig.VERSION_NAME,
+                release.tagName
+            )
+            setTextColor(ContextCompat.getColor(activity, R.color.af_accent))
+            textSize = 12f
+            typeface = Typeface.MONOSPACE
+            fontFeatureSettings = "tnum"
+        })
+
+        if (release.notes.isNotEmpty()) {
+            val scroll = ScrollView(activity).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    activity.dp(200)
+                ).apply { topMargin = activity.dp(12) }
+            }
+            scroll.addView(TextView(activity).apply {
+                text = release.notes
+                setTextColor(ContextCompat.getColor(activity, R.color.af_text_secondary))
+                textSize = 12f
+                setLineSpacing(activity.dp(2).toFloat(), 1f)
+            })
+            root.addView(scroll)
+        }
+
+        val footer = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = activity.dp(16) }
+        }
+        val btnLater = AppCompatButton(activity).apply {
+            text = activity.getString(R.string.update_later)
+            isAllCaps = false
+            typeface = medium
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(activity, R.color.af_text))
+            setBackgroundResource(R.drawable.bg_af_btn)
+            stateListAnimator = null
+            layoutParams = LinearLayout.LayoutParams(0, activity.dp(40), 1f).apply {
+                marginEnd = activity.dp(8)
+            }
+            setOnClickListener { dlg.dismiss() }
+        }
+        val btnDownload = AppCompatButton(activity).apply {
+            text = activity.getString(R.string.update_download)
+            isAllCaps = false
+            typeface = medium
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(activity, R.color.vdm_on_accent))
+            setBackgroundResource(R.drawable.bg_af_btn_primary)
+            stateListAnimator = null
+            layoutParams = LinearLayout.LayoutParams(0, activity.dp(40), 1f)
+            setOnClickListener {
+                val targetUrl = release.apkUrl ?: release.htmlUrl
+                runCatching {
+                    activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
+                }
+                dlg.dismiss()
+            }
+        }
+        footer.addView(btnLater)
+        footer.addView(btnDownload)
+        root.addView(footer)
+        dlg.show()
     }
 
     fun showInputDevicesDialog(activity: AppCompatActivity, devs: List<InputDevice>) {
