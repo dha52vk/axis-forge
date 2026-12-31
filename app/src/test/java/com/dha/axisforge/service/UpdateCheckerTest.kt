@@ -48,4 +48,16 @@ class UpdateCheckerTest {
         assertNull(UpdateChecker.parseReleaseJson("{}"))
         assertNull(UpdateChecker.parseReleaseJson("not json"))
     }
+
+    @Test
+    fun parseReleaseFromRedirectUrl_extractsTagAndVersion() {
+        val info = UpdateChecker.parseReleaseFromRedirectUrl(
+            "https://github.com/dha52vk/axis-forge/releases/tag/v1.3.1"
+        )
+        assertNotNull(info)
+        assertEquals("v1.3.1", info!!.tagName)
+        assertEquals("1.3.1", info.versionName)
+        assertNull(info.apkUrl)
+        assertNull(UpdateChecker.parseReleaseFromRedirectUrl("https://github.com/dha52vk/axis-forge/releases"))
+    }
 }

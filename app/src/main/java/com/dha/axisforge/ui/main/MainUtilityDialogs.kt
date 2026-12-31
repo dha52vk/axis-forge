@@ -234,8 +234,8 @@ object MainUtilityDialogs {
                         if (manual) {
                             Toast.makeText(
                                 activity,
-                                activity.getString(R.string.update_check_failed),
-                                Toast.LENGTH_SHORT
+                                "${activity.getString(R.string.update_check_failed)} (${result.message})",
+                                Toast.LENGTH_LONG
                             ).show()
                         }
                 }

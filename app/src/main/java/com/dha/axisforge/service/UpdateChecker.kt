@@ -1,15 +1,19 @@
 package com.dha.axisforge.service
 
 import android.content.Context
+import android.util.Log
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
 object UpdateChecker {
+    private const val TAG = "UpdateChecker"
     const val LATEST_RELEASE_API = "https://api.github.com/repos/dha52vk/axis-forge/releases/latest"
+    const val LATEST_RELEASE_WEB = "https://github.com/dha52vk/axis-forge/releases/latest"
     private const val PREFS_NAME = "axisforge_update"
     private const val KEY_LAST_CHECK_MS = "last_check_ms"
     private const val CHECK_INTERVAL_MS = 24L * 60L * 60L * 1000L
+    private const val TIMEOUT_MS = 10_000
 
     data class ReleaseInfo(
         val tagName: String,
@@ -39,12 +43,27 @@ object UpdateChecker {
     }
 
     fun checkLatest(currentVersion: String): CheckResult {
+        val apiError = when (val res = fetchFromApi(currentVersion)) {
+            is CheckResult.Error -> res.message
+            else -> return res
+        }
+        Log.w(TAG, "GitHub API check failed ($apiError), trying redirect fallback")
+        return when (val fallback = fetchFromRedirect(currentVersion)) {
+            is CheckResult.Error -> {
+                Log.w(TAG, "Redirect fallback failed (${fallback.message})")
+                CheckResult.Error(apiError)
+            }
+            else -> fallback
+        }
+    }
+
+    private fun fetchFromApi(currentVersion: String): CheckResult {
         var conn: HttpURLConnection? = null
         return try {
             conn = (URL(LATEST_RELEASE_API).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
-                connectTimeout = 5000
-                readTimeout = 5000
+                connectTimeout = TIMEOUT_MS
+                readTimeout = TIMEOUT_MS
                 setRequestProperty("Accept", "application/vnd.github+json")
                 setRequestProperty("User-Agent", "AxisForge-Android")
             }
@@ -60,10 +79,53 @@ object UpdateChecker {
                 CheckResult.UpToDate(release.tagName)
             }
         } catch (t: Throwable) {
-            CheckResult.Error(t.message ?: "Network error")
+            CheckResult.Error("${t.javaClass.simpleName}: ${t.message ?: "network error"}")
         } finally {
             conn?.disconnect()
         }
+    }
+
+    private fun fetchFromRedirect(currentVersion: String): CheckResult {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL(LATEST_RELEASE_WEB).openConnection() as HttpURLConnection).apply {
+                requestMethod = "HEAD"
+                instanceFollowRedirects = false
+                connectTimeout = TIMEOUT_MS
+                readTimeout = TIMEOUT_MS
+                setRequestProperty("User-Agent", "AxisForge-Android")
+            }
+            val location = conn.getHeaderField("Location").orEmpty()
+            val release = parseReleaseFromRedirectUrl(location)
+                ?: return CheckResult.Error("HTTP ${conn.responseCode}")
+            if (isNewerVersion(release.versionName, currentVersion)) {
+                CheckResult.UpdateAvailable(release)
+            } else {
+                CheckResult.UpToDate(release.tagName)
+            }
+        } catch (t: Throwable) {
+            CheckResult.Error("${t.javaClass.simpleName}: ${t.message ?: "network error"}")
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    fun parseReleaseFromRedirectUrl(locationUrl: String): ReleaseInfo? {
+        val marker = "/releases/tag/"
+        val idx = locationUrl.indexOf(marker)
+        if (idx < 0) return null
+        val tag = locationUrl.substring(idx + marker.length)
+            .substringBefore('?')
+            .substringBefore('#')
+            .trim()
+        if (tag.isEmpty()) return null
+        return ReleaseInfo(
+            tagName = tag,
+            versionName = tag.removePrefix("v").removePrefix("V").trim(),
+            htmlUrl = locationUrl,
+            apkUrl = null,
+            notes = ""
+        )
     }
 
     fun parseReleaseJson(jsonText: String): ReleaseInfo? = runCatching {
