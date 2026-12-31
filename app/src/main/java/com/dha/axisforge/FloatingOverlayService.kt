@@ -64,6 +64,7 @@ import androidx.core.app.NotificationCompat
 import com.dha.axisforge.engine.EvdevKeyMapper
 import com.dha.axisforge.engine.MacroBlock
 import com.dha.axisforge.model.KeyPositionManager
+import com.dha.axisforge.ui.overlay.OverlayHudController
 import com.dha.axisforge.ui.overlay.SwipeLineOverlayView
 import com.dha.axisforge.ui.overlay.ToolIconView
 import com.dha.axisforge.ui.widget.dp
@@ -121,10 +122,17 @@ class FloatingOverlayService : Service() {
     private val knownPeripherals = mutableMapOf<Int, String>()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val bgExecutor = Executors.newSingleThreadExecutor()
-    private val fpsExecutor = Executors.newSingleThreadExecutor()
-    private val fpsMonitor = FpsMonitor()
     private val fgCheckInFlight = AtomicBoolean(false)
-    private val fpsCheckInFlight = AtomicBoolean(false)
+    private val hudController by lazy {
+        OverlayHudController(this, mainHandler, palette, object : OverlayHudController.Host {
+            override val targetPackage: String get() = this@FloatingOverlayService.targetPackage
+            override val activeSlot: Int get() = this@FloatingOverlayService.activeSlot
+            override val inGame: Boolean get() = this@FloatingOverlayService.inGame
+            override fun localizedContext(): Context = this@FloatingOverlayService.localizedContext()
+            override fun ensureHudOverlay(): FrameLayout? = this@FloatingOverlayService.ensureHudOverlay()
+            override fun getHudOverlay(): FrameLayout? = hudOverlay
+        })
+    }
 
     private var targetPackage: String = ""
     private var activeSlot: Int = 1
@@ -153,22 +161,6 @@ class FloatingOverlayService : Service() {
     private var lastFpsModeActive = false
     private var cursorChoreoRunning = false
     private var crosshairView: View? = null
-    private var hudStatusBar: LinearLayout? = null
-    private var fpsBadge: TextView? = null
-    private var mappingNameBadge: TextView? = null
-    private var tempBadge: TextView? = null
-    private var ramBadge: TextView? = null
-    private var cpuBadge: TextView? = null
-    private var debugHudBar: LinearLayout? = null
-    private var debugHudText: TextView? = null
-    private var debugHudActive = false
-    private val debugHudInFlight = AtomicBoolean(false)
-    private var prevCpuTotal: Long = 0L
-    private var prevCpuIdle: Long = 0L
-    private var toastView: TextView? = null
-    private var touchWarningView: LinearLayout? = null
-    private var touchWarningVisible = false
-    private val touchWarningInterpolator = PathInterpolator(0.22f, 1f, 0.36f, 1f)
     private var activeDialog: AlertDialog? = null
     private var keyCaptureDialog: AlertDialog? = null
 
@@ -183,7 +175,6 @@ class FloatingOverlayService : Service() {
     private var editorPaletteX = -1
     private var editorPaletteY = -1
     private var editorPaletteCollapsed = true
-    private var fpsMonitoring = false
     private var selectedWidgetTag: String? = null
     private var topWindowSeq = 0L
     private var cursorWindowSeq = -1L
@@ -335,162 +326,11 @@ class FloatingOverlayService : Service() {
                             switchSlot(if (target > 0) target else nextSlot())
                         }
                         val touchBlocked = (ctrlPacked and 8L) != 0L
-                        if (!editMode && menuView == null) {
-                            if (touchBlocked) {
-                                showTouchWarning()
-                            } else if (touchWarningVisible) {
-                                animateHideTouchWarning()
-                            }
-                        } else if (touchWarningVisible) {
-                            hideTouchWarningImmediate()
-                        }
+                        hudController.updateTouchWarning(touchBlocked, editMode || menuView != null)
                     }
                 }
             }
             mainHandler.postDelayed(this, 100L)
-        }
-    }
-
-    private fun sampleCpuPercent(): Int? {
-        val raw = runCatching { ShizukuServiceManager.executeShell("head -n 1 /proc/stat") }.getOrNull().orEmpty().trim()
-        if (!raw.startsWith("cpu")) return null
-        val parts = raw.split(Regex("\\s+")).drop(1).mapNotNull { it.toLongOrNull() }
-        if (parts.size < 4) return null
-        val idle = parts[3] + (parts.getOrNull(4) ?: 0L)
-        val total = parts.sum()
-        val prevT = prevCpuTotal
-        val prevI = prevCpuIdle
-        prevCpuTotal = total
-        prevCpuIdle = idle
-        if (prevT <= 0L || total <= prevT) return null
-        val dTotal = total - prevT
-        val dIdle = (idle - prevI).coerceAtLeast(0L)
-        return (((dTotal - dIdle) * 100L) / dTotal).toInt().coerceIn(0, 100)
-    }
-
-    private val fpsRunnable = object : Runnable {
-        override fun run() {
-            if (!fpsMonitoring || !inGame) return
-            val needFps = fpsBadge != null
-            val needTemp = tempBadge != null
-            val needRam = ramBadge != null
-            val needCpu = cpuBadge != null
-            if (!needFps && !needTemp && !needRam && !needCpu) return
-            if (fpsCheckInFlight.compareAndSet(false, true)) {
-                fpsExecutor.execute {
-                    val fps = if (needFps) runCatching { fpsMonitor.sampleFps(targetPackage) }.getOrDefault(0) else 0
-                    val tempC = if (needTemp) {
-                        runCatching {
-                            val intent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-                            val tenths = intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1) ?: -1
-                            if (tenths > 0) tenths / 10f else -1f
-                        }.getOrDefault(-1f)
-                    } else -1f
-                    val freeRamGb = if (needRam) {
-                        runCatching {
-                            val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-                            val mi = ActivityManager.MemoryInfo()
-                            am.getMemoryInfo(mi)
-                            mi.availMem / (1024f * 1024f * 1024f)
-                        }.getOrDefault(-1f)
-                    } else -1f
-                    val cpuPct = if (needCpu) sampleCpuPercent() else null
-                    fpsCheckInFlight.set(false)
-                    mainHandler.post {
-                        if (needTemp && tempC > 0f) {
-                            tempBadge?.apply {
-                                text = String.format(java.util.Locale.US, "%.0f°C", tempC)
-                                setTextColor(
-                                    when {
-                                        tempC < 38f -> 0xFF7FB87A.toInt()
-                                        tempC <= 42f -> 0xFFD9923B.toInt()
-                                        else -> 0xFFD95C48.toInt()
-                                    }
-                                )
-                            }
-                        }
-                        if (needRam && freeRamGb >= 0f) {
-                            ramBadge?.apply {
-                                text = String.format(java.util.Locale.US, "%.1fG", freeRamGb)
-                                setTextColor(
-                                    when {
-                                        freeRamGb >= 1.5f -> 0xFF7FB87A.toInt()
-                                        freeRamGb >= 0.8f -> 0xFFD9923B.toInt()
-                                        else -> 0xFFD95C48.toInt()
-                                    }
-                                )
-                            }
-                        }
-                        if (needCpu && cpuPct != null) {
-                            cpuBadge?.apply {
-                                text = "$cpuPct%"
-                                setTextColor(
-                                    when {
-                                        cpuPct < 60 -> 0xFF7FB87A.toInt()
-                                        cpuPct < 85 -> 0xFFD9923B.toInt()
-                                        else -> 0xFFD95C48.toInt()
-                                    }
-                                )
-                            }
-                        }
-                        if (needFps) {
-                            fpsBadge?.apply {
-                                text = "$fps FPS"
-                                setTextColor(
-                                    when {
-                                        fps >= 50 -> 0xFF7FB87A.toInt()
-                                        fps >= 30 -> 0xFFD9923B.toInt()
-                                        else -> 0xFFD95C48.toInt()
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            mainHandler.postDelayed(this, 1000L)
-        }
-    }
-
-    private val debugHudRunnable = object : Runnable {
-        override fun run() {
-            if (!debugHudActive || !inGame) return
-            val tv = debugHudText ?: return
-            val svc = ShizukuServiceManager.service
-            if (svc != null && debugHudInFlight.compareAndSet(false, true)) {
-                fpsExecutor.execute {
-                    val snap = runCatching { svc.getSupportDiagnosticsSnapshot() }.getOrNull().orEmpty()
-                    debugHudInFlight.set(false)
-                    val liveLine = snap.lineSequence().firstOrNull { it.startsWith("LIVE|") } ?: return@execute
-                    val map = liveLine.removePrefix("LIVE|").split('|').mapNotNull { kv ->
-                        val idx = kv.indexOf('=')
-                        if (idx > 0) kv.substring(0, idx) to kv.substring(idx + 1) else null
-                    }.toMap()
-                    val slots = map["slots"]?.toIntOrNull() ?: 0
-                    val held = map["held"]?.toIntOrNull() ?: 0
-                    val macrosCnt = map["macros"]?.toIntOrNull() ?: 0
-                    val fpsOn = map["fps"] == "1"
-                    val phys = map["phys"] == "1"
-                    val paused = map["paused"] == "1"
-                    val touchLabel = when {
-                        paused -> "PAUSED"
-                        phys -> "PHYS"
-                        else -> "OK"
-                    }
-                    val textColor = when {
-                        phys -> ACCENT_DANGER
-                        slots > 0 -> ACCENT_PRIMARY
-                        else -> TEXT_SECONDARY
-                    }
-                    val line = "SLOT:$slots | HELD:$held | MACRO:$macrosCnt | FPS:${if (fpsOn) "ON" else "OFF"} | TOUCH:$touchLabel"
-                    mainHandler.post {
-                        if (!debugHudActive || debugHudText !== tv) return@post
-                        tv.text = line
-                        tv.setTextColor(textColor)
-                    }
-                }
-            }
-            mainHandler.postDelayed(this, 250L)
         }
     }
 
@@ -618,13 +458,12 @@ class FloatingOverlayService : Service() {
             saveSlotData()
             editMode = false
         }
-        fpsMonitoring = false
         removeAllOverlayViews()
         restoreDisplayColorIfNeeded(detached = true)
         restoreLaunchOptionsIfNeeded(detached = true)
         runCatching { ShizukuServiceManager.service?.stopService() }
         bgExecutor.shutdownNow()
-        fpsExecutor.shutdownNow()
+        hudController.shutdown()
         super.onDestroy()
     }
 
@@ -724,7 +563,7 @@ class FloatingOverlayService : Service() {
         inGame = nowInGame
         Log.d(TAG, "setInGame($nowInGame) target=$targetPackage size=${screenWidth}x${screenHeight}")
         if (nowInGame) {
-            fpsMonitor.reset()
+            hudController.resetMonitoring()
             updateDisplayMetrics()
             loadSlotData()
             val col = AppPreferences.getColorSettings(this, targetPackage)
@@ -766,9 +605,7 @@ class FloatingOverlayService : Service() {
             }
             dismissActiveDialog()
             removeAllOverlayViews()
-            fpsMonitoring = false
-            fpsMonitor.reset()
-            mainHandler.removeCallbacks(fpsRunnable)
+            hudController.resetMonitoring()
             runCatching { ShizukuServiceManager.service?.stopService() }
             restoreDisplayColorIfNeeded()
         restoreLaunchOptionsIfNeeded()
@@ -821,21 +658,7 @@ class FloatingOverlayService : Service() {
         lastCursorY = -1f
         lastCursorVisible = false
         crosshairView = null
-        hudStatusBar = null
-        fpsBadge = null
-        mappingNameBadge = null
-        tempBadge = null
-        ramBadge = null
-        cpuBadge = null
-        debugHudBar = null
-        debugHudText = null
-        debugHudActive = false
-        mainHandler.removeCallbacks(debugHudRunnable)
-        prevCpuTotal = 0L
-        prevCpuIdle = 0L
-        toastView = null
-        touchWarningView = null
-        touchWarningVisible = false
+        hudController.clearOverlays()
         topWindowSeq = 0L
         cursorWindowSeq = -1L
         cursorElevateScheduled = false
@@ -2698,365 +2521,11 @@ class FloatingOverlayService : Service() {
         }
     }
 
-    private fun setupHudStatusOverlay() {
-        hudStatusBar?.let { hudOverlay?.removeView(it) }
-        val showMapping = AppPreferences.getShowMappingName(this, targetPackage)
-        val showTemp = AppPreferences.getShowBatteryTemp(this, targetPackage)
-        val showRam = AppPreferences.getShowRam(this, targetPackage)
-        val showCpu = AppPreferences.getShowCpu(this, targetPackage)
-        val showFps = AppPreferences.getShowFps(this, targetPackage)
-        val anyDynamic = showTemp || showRam || showCpu || showFps
-        fpsMonitoring = anyDynamic
-        mainHandler.removeCallbacks(fpsRunnable)
-        prevCpuTotal = 0L
-        prevCpuIdle = 0L
-        if (!inGame || (!showMapping && !anyDynamic)) {
-            hudStatusBar = null
-            fpsBadge = null
-            mappingNameBadge = null
-            tempBadge = null
-            ramBadge = null
-            cpuBadge = null
-            setupDebugHudOverlay()
-            return
-        }
-        val bar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            isClickable = false
-            isFocusable = false
-            isFocusableInTouchMode = false
-            background = makeCardBg(BG_SURFACE, 0, STROKE_SUBTLE, 1)
-        }
-        var itemCount = 0
-        fun addHudDividerIfNeeded() {
-            if (itemCount > 0) {
-                bar.addView(
-                    View(this).apply {
-                        setBackgroundColor(STROKE_SUBTLE)
-                        layoutParams = LinearLayout.LayoutParams(dp(1), dp(14))
-                    }
-                )
-            }
-            itemCount++
-        }
-        fun makeMetricBadge(initialText: String, desc: String, initialColor: Int): TextView = TextView(this).apply {
-            text = initialText
-            textSize = 12f
-            typeface = Typeface.MONOSPACE
-            fontFeatureSettings = "tnum"
-            includeFontPadding = false
-            contentDescription = desc
-            isClickable = false
-            isFocusable = false
-            isFocusableInTouchMode = false
-            setTextColor(initialColor)
-            setPadding(dp(8), dp(4), dp(8), dp(4))
-        }
+    private fun setupHudStatusOverlay() = hudController.setupHudStatusOverlay()
 
-        // Order from most stable (left) to most frequently changing (right):
-        // Mapping | Temp | RAM | CPU | FPS
-        if (showMapping) {
-            addHudDividerIfNeeded()
-            val tvMap = TextView(this).apply {
-                text = AppPreferences.getSlotName(this@FloatingOverlayService, targetPackage, activeSlot)
-                textSize = 12f
-                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                includeFontPadding = false
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-                maxWidth = dp(160)
-                contentDescription = text
-                isClickable = false
-                isFocusable = false
-                isFocusableInTouchMode = false
-                setTextColor(TEXT_PRIMARY)
-                setPadding(dp(10), dp(4), dp(10), dp(4))
-            }
-            mappingNameBadge = tvMap
-            bar.addView(tvMap)
-        } else {
-            mappingNameBadge = null
-        }
-        if (showTemp) {
-            addHudDividerIfNeeded()
-            val tvTemp = makeMetricBadge("--°C", "Temp", TEXT_MUTED)
-            tempBadge = tvTemp
-            bar.addView(tvTemp)
-        } else {
-            tempBadge = null
-        }
-        if (showRam) {
-            addHudDividerIfNeeded()
-            val tvRam = makeMetricBadge("--G", "RAM", TEXT_MUTED)
-            ramBadge = tvRam
-            bar.addView(tvRam)
-        } else {
-            ramBadge = null
-        }
-        if (showCpu) {
-            addHudDividerIfNeeded()
-            val tvCpu = makeMetricBadge("--%", "CPU", TEXT_MUTED)
-            cpuBadge = tvCpu
-            bar.addView(tvCpu)
-        } else {
-            cpuBadge = null
-        }
-        if (showFps) {
-            addHudDividerIfNeeded()
-            val tvFps = makeMetricBadge("0 FPS", "FPS", ACCENT_DANGER)
-            fpsBadge = tvFps
-            bar.addView(tvFps)
-        } else {
-            fpsBadge = null
-        }
-        hudStatusBar = bar
-        ensureHudOverlay()?.addView(
-            bar,
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM or Gravity.START
-            ).apply {
-                leftMargin = dp(12)
-                bottomMargin = dp(12)
-            }
-        )
-        if (anyDynamic) {
-            mainHandler.post(fpsRunnable)
-        }
-        setupDebugHudOverlay()
-    }
-
-    private fun setupDebugHudOverlay() {
-        debugHudBar?.let { hudOverlay?.removeView(it) }
-        mainHandler.removeCallbacks(debugHudRunnable)
-        val showDebug = AppPreferences.getShowDebugHud(this, targetPackage)
-        debugHudActive = inGame && showDebug
-        if (!debugHudActive) {
-            debugHudBar = null
-            debugHudText = null
-            return
-        }
-        val bar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            isClickable = false
-            isFocusable = false
-            isFocusableInTouchMode = false
-            background = makeCardBg(BG_SURFACE, 0, STROKE_SUBTLE, 1)
-        }
-        val tv = TextView(this).apply {
-            text = "SLOT:0 | HELD:0 | MACRO:0 | FPS:OFF | TOUCH:OK"
-            textSize = 11f
-            typeface = Typeface.MONOSPACE
-            fontFeatureSettings = "tnum"
-            includeFontPadding = false
-            isClickable = false
-            isFocusable = false
-            isFocusableInTouchMode = false
-            setTextColor(TEXT_SECONDARY)
-            setPadding(dp(8), dp(4), dp(8), dp(4))
-        }
-        bar.addView(tv)
-        debugHudBar = bar
-        debugHudText = tv
-        val bottomOffset = if (hudStatusBar != null) dp(44) else dp(12)
-        ensureHudOverlay()?.addView(
-            bar,
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM or Gravity.START
-            ).apply {
-                leftMargin = dp(12)
-                bottomMargin = bottomOffset
-            }
-        )
-        mainHandler.post(debugHudRunnable)
-    }
-
-    private fun showOverlayToast(message: String) {
-        if (!inGame) return
-        toastView?.let { hudOverlay?.removeView(it) }
-        val tv = TextView(this).apply {
-            text = message
-            textSize = 13f
-            setTextColor(TEXT_PRIMARY)
-            gravity = Gravity.CENTER
-            includeFontPadding = false
-            maxLines = 2
-            ellipsize = TextUtils.TruncateAt.END
-            elevation = dp(8).toFloat()
-            setPadding(dp(18), dp(10), dp(18), dp(10))
-            background = makeCardBg(BG_SURFACE, 0, STROKE_SUBTLE, 1)
-        }
-        toastView = tv
-        ensureHudOverlay()?.addView(
-            tv,
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            ).apply {
-                bottomMargin = dp(120)
-            }
-        )
-        mainHandler.postDelayed({
-            if (toastView === tv) {
-                hudOverlay?.removeView(tv)
-                toastView = null
-            }
-        }, 2000L)
-    }
-
-    private fun ensureTouchWarningView(): LinearLayout? {
-        if (!inGame) return null
-        touchWarningView?.let { return it }
-        val loc = localizedContext()
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            isClickable = false
-            isFocusable = false
-            isFocusableInTouchMode = false
-            background = makeCardBg(BG_SURFACE, 0, ACCENT_DANGER, 1)
-            visibility = View.GONE
-            alpha = 0f
-            translationY = -dp(12).toFloat()
-        }
-
-        // Left 4dp solid danger hazard rail
-        container.addView(
-            View(this).apply {
-                setBackgroundColor(ACCENT_DANGER)
-                layoutParams = LinearLayout.LayoutParams(dp(4), LinearLayout.LayoutParams.MATCH_PARENT)
-            }
-        )
-
-        // Warning vector glyph compartment
-        container.addView(
-            ImageView(this).apply {
-                setImageResource(R.drawable.ic_af_warning)
-                setColorFilter(ACCENT_DANGER)
-                contentDescription = loc.getString(R.string.touch_warning_title)
-                isClickable = false
-                isFocusable = false
-                layoutParams = LinearLayout.LayoutParams(dp(20), dp(20)).apply {
-                    leftMargin = dp(12)
-                    rightMargin = dp(12)
-                }
-            }
-        )
-
-        // 1dp hairline divider between glyph and text
-        container.addView(
-            View(this).apply {
-                setBackgroundColor(STROKE_SUBTLE)
-                layoutParams = LinearLayout.LayoutParams(dp(1), dp(24))
-            }
-        )
-
-        // Alert message stack (sentence case, sans-serif-medium, 4dp grid)
-        val textCol = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            isClickable = false
-            isFocusable = false
-            setPadding(dp(12), dp(8), dp(16), dp(8))
-        }
-        textCol.addView(
-            TextView(this).apply {
-                text = loc.getString(R.string.touch_warning_title)
-                textSize = 14f
-                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                setTextColor(TEXT_PRIMARY)
-                includeFontPadding = false
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-            }
-        )
-        textCol.addView(
-            TextView(this).apply {
-                text = loc.getString(R.string.touch_warning_subtitle)
-                textSize = 12f
-                typeface = Typeface.SANS_SERIF
-                setTextColor(TEXT_MUTED)
-                includeFontPadding = false
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(4) }
-            }
-        )
-        container.addView(textCol)
-
-        touchWarningView = container
-        ensureHudOverlay()?.addView(
-            container,
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            ).apply {
-                topMargin = dp(16)
-                leftMargin = dp(16)
-                rightMargin = dp(16)
-            }
-        )
-        return container
-    }
-
-    private fun showTouchWarning() {
-        val view = ensureTouchWarningView() ?: return
-        if (!touchWarningVisible) {
-            touchWarningVisible = true
-            view.animate().cancel()
-            view.visibility = View.VISIBLE
-            view.alpha = 0f
-            view.translationY = -dp(12).toFloat()
-            view.animate()
-                .alpha(1f)
-                .translationY(0f)
-                .setDuration(140L)
-                .setInterpolator(touchWarningInterpolator)
-                .withEndAction(null)
-                .start()
-        }
-    }
-
-    private fun animateHideTouchWarning() {
-        val view = touchWarningView ?: run {
-            touchWarningVisible = false
-            return
-        }
-        touchWarningVisible = false
-        view.animate().cancel()
-        view.animate()
-            .alpha(0f)
-            .translationY(-dp(8).toFloat())
-            .setDuration(140L)
-            .setInterpolator(touchWarningInterpolator)
-            .withEndAction {
-                if (!touchWarningVisible) {
-                    view.visibility = View.GONE
-                }
-            }
-            .start()
-    }
-
-    private fun hideTouchWarningImmediate() {
-        touchWarningVisible = false
-        touchWarningView?.let { v ->
-            v.animate().cancel()
-            v.visibility = View.GONE
-            v.alpha = 0f
-        }
-    }
+    private fun showOverlayToast(message: String) = hudController.showOverlayToast(message)
 
     private fun applyOverlayVisibility() {
-        val inGameVis = if (!inGame) View.GONE else View.VISIBLE
         val bubbleVis = if (!inGame || overlayHidden) View.GONE else View.VISIBLE
         if (!editMode) bubbleView?.visibility = bubbleVis
         if (inGame && !overlayHidden && !editMode) {
@@ -3065,9 +2534,8 @@ class FloatingOverlayService : Service() {
             mainHandler.removeCallbacks(bubbleAutoTuckRunnable)
         }
         updateCrosshairVisibility()
-        hudStatusBar?.visibility = inGameVis
+        hudController.onInGameVisibilityChanged(inGame)
         if (!inGame) {
-            hideTouchWarningImmediate()
             lastCursorVisible = false
             cursorIcon?.visibility = View.GONE
             cursorView?.visibility = View.GONE
