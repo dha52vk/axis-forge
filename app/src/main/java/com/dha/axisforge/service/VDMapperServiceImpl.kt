@@ -1,7 +1,5 @@
 package com.dha.axisforge.service
 
-import android.app.ActivityManager
-import android.content.Context
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
@@ -18,7 +16,6 @@ import java.io.InputStreamReader
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.regex.Pattern
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
@@ -34,10 +31,10 @@ import kotlin.system.exitProcess
 class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
     IVDMapperService.Stub(), NativeInputGrabber.Listener, MacroEngine.Callbacks {
 
-    private var serviceContext: Context? = null
+    private var serviceContext: android.content.Context? = null
 
     @androidx.annotation.Keep
-    constructor(context: Context) : this() {
+    constructor(context: android.content.Context) : this() {
         serviceContext = context
         densityDpi = context.resources.displayMetrics.densityDpi.takeIf { it > 0 } ?: 420
     }
@@ -53,13 +50,6 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
         private const val PTR_RADIAL_BASE = 300L
         private const val PTR_RELEASE_TAP_BASE = 350L
         private const val PTR_MACRO_BASE = 400L
-
-        private val IME_SHOWN_PATTERN = Pattern.compile(
-            "(?:mInputShown|isInputViewShown)\\s*=\\s*true",
-            Pattern.CASE_INSENSITIVE or Pattern.DOTALL
-        )
-        private val IME_VIS_PATTERN = Pattern.compile("mImeWindowVis\\s*=\\s*(0x[0-9a-fA-F]+|\\d+)")
-        private val FG_COMPONENT_PATTERN = Pattern.compile("([A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z0-9_]+)+)/")
     }
 
     private val handlerThread = HandlerThread("VDM-Engine").apply { start() }
@@ -88,8 +78,6 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
 
     // Virtual mouse & FPS Aim state
     @Volatile private var fpsMode = false
-    @Volatile private var adsActive = false
-    private var adsDownTimeMs = 0L
     @Volatile private var mouseDown = false
     @Volatile private var mouseX = 540f
     @Volatile private var mouseY = 1200f
@@ -98,33 +86,37 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
 
     @Volatile private var physicalTouching = false
     @Volatile private var touchWarningActive = false
-    private var aimDown = false
-    private var aimX = 0f
-    private var aimY = 0f
-    private var aimAnchorX = 0f
-    private var aimAnchorY = 0f
-    private var lastMouseNs = 0L
-    private var lastMouseYNs = 0L
-
-    // Joystick state (guarded by joystickLock to prevent release/interpolation race conditions)
-    private val joystickLock = Any()
-    private var joyGen = 0L
-    private var joyUpPressed = false
-    private var joyDownPressed = false
-    private var joyLeftPressed = false
-    private var joyRightPressed = false
-    @Volatile private var shiftPressed = false
-    private var joyTouchDown = false
-    private var joyCurX = 0f
-    private var joyCurY = 0f
-    private var joyInterpRunnable: Runnable? = null
-    @Volatile private var shiftWasdMode = false
 
     // Randomization
     @Volatile private var randomClickEnabled = false
     @Volatile private var randomClickRadius = 0
-    @Volatile private var randomJoyEnabled = false
-    @Volatile private var randomJoyRadius = 0
+
+    private val foregroundTracker = ForegroundWindowTracker(
+        serviceContextProvider = { serviceContext },
+        executeShell = { cmd -> executeCommand(cmd) }
+    )
+
+    private val joystickController = JoystickController(
+        pointerId = PTR_JOYSTICK,
+        injector = injector,
+        handler = handler,
+        isActive = { active },
+        configProvider = { profile.joystick },
+        applyRandomOffset = { x, y, enabled, radius -> applyRandomOffset(x, y, enabled, radius) }
+    )
+
+    private val fpsAimController = FpsAimController(
+        pointerId = PTR_FPS_AIM,
+        injector = injector,
+        handler = handler,
+        canRecenter = { active && !paused && !inputDisabled && !physicalTouching },
+        isFpsMode = { fpsMode },
+        isFireHeld = { pressedKeys.contains("BTN_LEFT") },
+        hasActiveRadials = { activeRadials.isNotEmpty() },
+        configProvider = { profile.fpsCamera },
+        screenSizeProvider = { screenWidth to screenHeight },
+        densityDpiProvider = { densityDpi }
+    )
 
     // Raw capture for keymap editor
     @Volatile private var capturingKey = false
@@ -159,10 +151,6 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
         resumeHeldInputsAfterPhysicalTouch()
     }
 
-    private val idleRecenterRunnable = Runnable {
-        performIdleRecenter()
-    }
-
     private val regrabRunnable = Runnable {
         if (!active) return@Runnable
         releaseAllHeldInputs()
@@ -178,7 +166,7 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
             if (!active) return
             if (!capturingKey && imeCheckInFlight.compareAndSet(false, true)) {
                 imeExecutor.execute {
-                    val shouldType = runCatching { detectImeVisible() }.getOrDefault(false)
+                    val shouldType = runCatching { foregroundTracker.detectImeVisible() }.getOrDefault(false)
                     imeCheckInFlight.set(false)
                     if (!active || capturingKey) return@execute
                     if (shouldType != typingMode) {
@@ -258,10 +246,9 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
         active = false
         physicalTouching = false
         touchWarningActive = false
-        adsActive = false
-        adsDownTimeMs = 0L
+        fpsAimController.resetAds()
         handler.removeCallbacks(resumeAfterTouchRunnable)
-        handler.removeCallbacks(idleRecenterRunnable)
+        fpsAimController.cancelPendingRecenter()
         handler.removeCallbacks(regrabRunnable)
         handler.removeCallbacks(imeCheckRunnable)
         macroEngine.stopAll()
@@ -270,8 +257,8 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
         activeRadials.clear()
         activeKeyPointers.clear()
         pressedKeys.clear()
-        resetJoystickState()
-        liftAimPointer()
+        joystickController.reset()
+        fpsAimController.liftAimPointer()
         injector.cancelAll()
         grabber.stop()
         logDiag("stopService")
@@ -328,17 +315,17 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
         if (hypot(dx, dy) > radius * cfg.deadZone) {
             val nx = dx / radius
             val ny = dy / radius
-            setJoyDirection(cfg.keyUp, ny < -0.5f)
-            setJoyDirection(cfg.keyDown, ny > 0.5f)
-            setJoyDirection(cfg.keyLeft, nx < -0.5f)
-            setJoyDirection(cfg.keyRight, nx > 0.5f)
+            joystickController.setDirection(cfg.keyUp, ny < -0.5f)
+            joystickController.setDirection(cfg.keyDown, ny > 0.5f)
+            joystickController.setDirection(cfg.keyLeft, nx < -0.5f)
+            joystickController.setDirection(cfg.keyRight, nx > 0.5f)
         } else {
             releaseJoystick()
         }
     }
 
     override fun releaseJoystick() {
-        resetJoystickState()
+        joystickController.reset()
     }
 
     override fun beginRawKeyCapture() {
@@ -415,15 +402,15 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
     }
 
     private fun releaseAllHeldInputs() {
-        resetJoystickState()
-        liftAimPointer()
+        joystickController.reset()
+        fpsAimController.liftAimPointer()
         val toRelease = activeKeyPointers.entries.toList()
         activeKeyPointers.clear()
         toRelease.forEach { (ptrId, pos) ->
             injector.up(ptrId, pos.first, pos.second)
         }
         pressedKeys.clear()
-        shiftPressed = false
+        joystickController.clearShift()
     }
 
     override fun isMapperPaused(): Boolean = paused
@@ -438,12 +425,11 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
     }
 
     override fun setRandomJoystickSettings(enabled: Boolean, radiusPx: Int) {
-        randomJoyEnabled = enabled
-        randomJoyRadius = radiusPx.coerceIn(0, 80)
+        joystickController.setRandomSettings(enabled, radiusPx)
     }
 
     override fun setShiftWasdMode(enabled: Boolean) {
-        shiftWasdMode = enabled
+        joystickController.shiftWasdMode = enabled
     }
 
     override fun setCursorAreaMode(mode: Int) {
@@ -481,44 +467,7 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
 
     override fun getForegroundPackage(): String {
         if (!authorized) return ""
-        // 1. Primary: dumpsys activity activities (topResumedActivity stays on the game even while our overlay menu/editor is shown)
-        val actDump = executeCommand("dumpsys activity activities | grep -E 'topResumedActivity|ResumedActivity|mResumedActivity'")
-        if (actDump.isNotBlank() && !actDump.startsWith("ERROR:")) {
-            val lines = actDump.lineSequence().toList()
-            val ordered = lines.filter { it.contains("topResumedActivity") } +
-                lines.filterNot { it.contains("topResumedActivity") }
-            for (line in ordered) {
-                val m = FG_COMPONENT_PATTERN.matcher(line)
-                if (m.find()) {
-                    val pkg = m.group(1).orEmpty()
-                    if (pkg.isNotEmpty()) return pkg
-                }
-            }
-        }
-        // 2. Fallback: ActivityManager.getRunningTasks
-        val taskPkg = runCatching {
-            val sysCtx = getSystemContext() ?: return@runCatching ""
-            val am = sysCtx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-            @Suppress("DEPRECATION")
-            val tasks = am.getRunningTasks(if (displayId == 0) 1 else 20)
-            tasks?.firstOrNull { task ->
-                displayId == 0 || getTaskDisplayId(task) == displayId
-            }?.topActivity?.packageName.orEmpty()
-        }.getOrDefault("")
-        if (taskPkg.isNotEmpty()) return taskPkg
-
-        // 3. Fallback: dumpsys window windows (mFocusedApp only — ignores overlay windows)
-        val winDump = executeCommand("dumpsys window windows | grep -E 'mFocusedApp'")
-        if (winDump.isNotBlank() && !winDump.startsWith("ERROR:")) {
-            for (line in winDump.lineSequence()) {
-                val m = FG_COMPONENT_PATTERN.matcher(line)
-                if (m.find()) {
-                    val pkg = m.group(1).orEmpty()
-                    if (pkg.isNotEmpty()) return pkg
-                }
-            }
-        }
-        return ""
+        return foregroundTracker.getForegroundPackage(displayId)
     }
 
     override fun takeControlEventsPacked(): Long = synchronized(this) {
@@ -540,21 +489,13 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
         injector.displayId = displayId
     }
 
-    override fun getForegroundDisplayId(pkg: String?): Int {
-        if (pkg.isNullOrBlank()) return -1
-        return runCatching {
-            val sysCtx = getSystemContext() ?: return -1
-            val am = sysCtx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-            @Suppress("DEPRECATION")
-            val tasks = am.getRunningTasks(50) ?: return -1
-            tasks.firstOrNull { it.topActivity?.packageName == pkg }?.let { getTaskDisplayId(it) } ?: -1
-        }.getOrDefault(-1)
-    }
+    override fun getForegroundDisplayId(pkg: String?): Int =
+        foregroundTracker.getForegroundDisplayId(pkg)
 
     override fun resetAimAfterMappingSwitch() {
-        liftAimPointer()
+        fpsAimController.liftAimPointer()
         if (fpsMode && profile.fpsCamera.enabled) {
-            ensureAimDown()
+            fpsAimController.ensureAimDown()
         }
     }
 
@@ -568,21 +509,19 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
         activeKeyPointers.clear()
         releaseVirtualMouseIfDown()
         pressedKeys.clear()
-        adsActive = false
-        adsDownTimeMs = 0L
-        resetJoystickState()
-        liftAimPointer()
+        fpsAimController.resetAds()
+        joystickController.reset()
+        fpsAimController.liftAimPointer()
     }
 
     override fun setFpsMode(enabled: Boolean) {
         if (fpsMode == enabled) return
         fpsMode = enabled
         if (!fpsMode) {
-            adsActive = false
-            adsDownTimeMs = 0L
+            fpsAimController.resetAds()
             // Release any mapped BTN_LEFT fire/hold touch before switching to virtual cursor mode
             releaseMappedPointersForKey("BTN_LEFT")
-            liftAimPointer()
+            fpsAimController.liftAimPointer()
             if (profile.fpsCamera.cursorRestoreMode == 0) {
                 mouseX = screenWidth / 2f
                 mouseY = screenHeight / 2f
@@ -591,7 +530,7 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
             // Release any held virtual-mouse touch before entering FPS Look
             releaseVirtualMouseIfDown()
             if (profile.fpsCamera.enabled) {
-                ensureAimDown()
+                fpsAimController.ensureAimDown()
             }
         }
     }
@@ -723,22 +662,12 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
     private fun releaseKeyStateIfHeld(rawKey: String) {
         val key = EvdevKeyMapper.normalize(rawKey)
         pressedKeys.remove(key)
-        if (EvdevKeyMapper.isShiftKey(key)) shiftPressed = false
+        if (EvdevKeyMapper.isShiftKey(key)) joystickController.clearShift()
         if (key == "BTN_LEFT") {
             releaseVirtualMouseIfDown()
         }
         releaseMappedPointersForKey(key)
-        val joy = profile.joystick
-        val joyMatched = synchronized(joystickLock) {
-            when (key) {
-                EvdevKeyMapper.normalize(joy.keyUp) -> { joyUpPressed = false; true }
-                EvdevKeyMapper.normalize(joy.keyDown) -> { joyDownPressed = false; true }
-                EvdevKeyMapper.normalize(joy.keyLeft) -> { joyLeftPressed = false; true }
-                EvdevKeyMapper.normalize(joy.keyRight) -> { joyRightPressed = false; true }
-                else -> false
-            }
-        }
-        if (joyMatched) updateJoystickTouch()
+        joystickController.onKeyEvent(key, false)
     }
 
     override fun onMouseDeltaBatch(dx: Int, dy: Int, count: Int) {
@@ -774,7 +703,7 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
         if (physicalTouching) return
         val cfg = profile.fpsCamera
         if (fpsMode && cfg.enabled) {
-            handleFpsMouseDelta(dx, dy, count)
+            fpsAimController.handleMouseDelta(dx, dy, count)
         } else {
             // Virtual mouse cursor mode
             mouseX = (mouseX + dx * mouseSensScale).coerceIn(0f, screenWidth.toFloat())
@@ -807,16 +736,9 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
         if (touching) {
             touchWarningActive = true
             handler.removeCallbacks(resumeAfterTouchRunnable)
-            handler.removeCallbacks(idleRecenterRunnable)
             injector.cancelAll()
-            aimDown = false
-            lastMouseNs = 0L
-            lastMouseYNs = 0L
-            synchronized(joystickLock) {
-                joyInterpRunnable?.let { handler.removeCallbacks(it) }
-                joyInterpRunnable = null
-                joyTouchDown = false
-            }
+            fpsAimController.cancelForPhysicalTouch()
+            joystickController.cancelForPhysicalTouch()
             mouseDown = false
         } else {
             handler.removeCallbacks(resumeAfterTouchRunnable)
@@ -833,18 +755,9 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
         activeKeyPointers.forEach { (ptrId, pos) ->
             injector.down(ptrId, pos.first, pos.second)
         }
-        val joyHeld = synchronized(joystickLock) {
-            profile.joystick.enabled && (joyUpPressed || joyDownPressed || joyLeftPressed || joyRightPressed)
-        }
-        if (joyHeld) {
-            updateJoystickTouch()
-        }
+        joystickController.resumeIfHeld()
         if (fpsMode && profile.fpsCamera.enabled) {
-            liftAimPointer()
-            aimDown = false
-            lastMouseNs = 0L
-            lastMouseYNs = 0L
-            ensureAimDown()
+            fpsAimController.resetAfterPhysicalTouch()
         }
         touchWarningActive = false
     }
@@ -856,8 +769,7 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
         if (pressed) pressedKeys.add(key) else pressedKeys.remove(key)
 
         if (EvdevKeyMapper.isShiftKey(key)) {
-            shiftPressed = pressed
-            if (shiftWasdMode) updateJoystickTouch()
+            joystickController.onShiftKey(pressed)
         }
 
         // FPS trigger toggles aim mode vs virtual cursor
@@ -884,36 +796,20 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
                 return
             } else if (!pressed) {
                 releaseVirtualMouseIfDown()
-                if (profile.fpsCamera.enabled && profile.fpsCamera.idleRecenterEnabled) {
-                    handler.removeCallbacks(idleRecenterRunnable)
-                    handler.postDelayed(idleRecenterRunnable, profile.fpsCamera.idleRecenterDelayMs.coerceIn(50, 5000).toLong())
-                }
+                fpsAimController.scheduleIdleRecenter()
             }
         }
 
         // Joystick WASD keys
-        val joy = profile.joystick
-        if (joy.enabled) {
-            val matchedJoy = synchronized(joystickLock) {
-                when (key) {
-                    EvdevKeyMapper.normalize(joy.keyUp) -> { joyUpPressed = pressed; true }
-                    EvdevKeyMapper.normalize(joy.keyDown) -> { joyDownPressed = pressed; true }
-                    EvdevKeyMapper.normalize(joy.keyLeft) -> { joyLeftPressed = pressed; true }
-                    EvdevKeyMapper.normalize(joy.keyRight) -> { joyRightPressed = pressed; true }
-                    else -> false
-                }
-            }
-            if (matchedJoy) {
-                updateJoystickTouch()
-                return
-            }
+        if (profile.joystick.enabled && joystickController.onKeyEvent(key, pressed)) {
+            return
         }
 
         // Radial skill wheel keys
         profile.radials.firstOrNull { EvdevKeyMapper.normalize(it.key) == key }?.let { r ->
             if (pressed) {
                 val restoreFps = fpsMode
-                if (fpsMode) liftAimPointer()
+                if (fpsMode) fpsAimController.liftAimPointer()
                 val ptrId = PTR_RADIAL_BASE + (activeRadials.size % 10)
                 val rx = r.x.toFloat()
                 val ry = r.y.toFloat()
@@ -924,7 +820,7 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
                 if (state != null) {
                     injector.up(state.pointerId, state.curX, state.curY)
                     if (state.restoredFpsAfter && fpsMode && profile.fpsCamera.enabled) {
-                        ensureAimDown()
+                        fpsAimController.ensureAimDown()
                     }
                 }
             }
@@ -937,30 +833,7 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
             fpsCfg.adsTriggerKey.isNotEmpty() &&
             EvdevKeyMapper.normalize(fpsCfg.adsTriggerKey) == key
         ) {
-            when (fpsCfg.adsMode) {
-                0 -> { // Hold
-                    adsActive = pressed
-                    adsDownTimeMs = 0L
-                }
-                1 -> { // Toggle
-                    if (pressed) adsActive = !adsActive
-                    adsDownTimeMs = 0L
-                }
-                2 -> { // Hybrid (quick tap < 250ms = Toggle, hold >= 250ms = Hold)
-                    if (pressed) {
-                        if (adsActive) {
-                            adsActive = false
-                            adsDownTimeMs = 0L
-                        } else {
-                            adsActive = true
-                            adsDownTimeMs = SystemClock.uptimeMillis()
-                        }
-                    } else if (adsActive && adsDownTimeMs > 0L && (SystemClock.uptimeMillis() - adsDownTimeMs) >= 250L) {
-                        adsActive = false
-                        adsDownTimeMs = 0L
-                    }
-                }
-            }
+            fpsAimController.handleAdsKey(pressed, fpsCfg.adsMode)
         }
 
         // Auto-tap keys
@@ -1058,224 +931,6 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
         }
     }
 
-    // --- FPS Camera Aim Math (exact formula from a.smali) ---
-
-    private fun ensureAimDown() {
-        if (!aimDown) {
-            val cfg = profile.fpsCamera
-            val cx = cfg.centerX.takeIf { it > 0 }?.toFloat() ?: (screenWidth * 0.72f)
-            val cy = cfg.centerY.takeIf { it > 0 }?.toFloat() ?: (screenHeight * 0.5f)
-            aimX = cx
-            aimY = cy
-            aimAnchorX = cx
-            aimAnchorY = cy
-            aimDown = true
-            injector.down(PTR_FPS_AIM, aimX, aimY)
-        }
-    }
-
-    private fun liftAimPointer() {
-        handler.removeCallbacks(idleRecenterRunnable)
-        if (aimDown) {
-            aimDown = false
-            injector.up(PTR_FPS_AIM, aimX, aimY)
-        }
-    }
-
-    private fun performIdleRecenter() {
-        if (!active || paused || inputDisabled || physicalTouching) return
-        val cfg = profile.fpsCamera
-        if (!fpsMode || !cfg.enabled || !cfg.idleRecenterEnabled || !aimDown) return
-        if (pressedKeys.contains("BTN_LEFT") || activeRadials.isNotEmpty()) return
-        val cx = cfg.centerX.takeIf { it > 0 }?.toFloat() ?: (screenWidth * 0.72f)
-        val cy = cfg.centerY.takeIf { it > 0 }?.toFloat() ?: (screenHeight * 0.5f)
-        if (hypot(aimX - cx, aimY - cy) <= 120f) return
-        injector.up(PTR_FPS_AIM, aimX, aimY)
-        aimX = cx
-        aimY = cy
-        aimAnchorX = cx
-        aimAnchorY = cy
-        injector.down(PTR_FPS_AIM, aimX, aimY)
-    }
-
-    private fun handleFpsMouseDelta(dx: Int, dy: Int, count: Int) {
-        val cfg = profile.fpsCamera
-        ensureAimDown()
-        if (cfg.idleRecenterEnabled) {
-            handler.removeCallbacks(idleRecenterRunnable)
-            handler.postDelayed(idleRecenterRunnable, cfg.idleRecenterDelayMs.coerceIn(50, 5000).toLong())
-        }
-
-        val nowNs = System.nanoTime()
-        val result = FpsLookMath.computeStep(
-            cfg = cfg,
-            dx = dx,
-            dy = dy,
-            count = count,
-            currentAimX = aimX,
-            currentAimY = aimY,
-            aimAnchorX = aimAnchorX,
-            densityDpi = densityDpi,
-            screenWidth = screenWidth,
-            screenHeight = screenHeight,
-            fireActive = pressedKeys.contains("BTN_LEFT"),
-            adsActive = adsActive,
-            nowNs = nowNs,
-            lastMouseNs = lastMouseNs,
-            lastMouseYNs = lastMouseYNs
-        )
-        aimX = result.aimX
-        aimY = result.aimY
-        lastMouseYNs = result.updatedLastMouseYNs
-        lastMouseNs = nowNs
-
-        if (result.outOfBounds) {
-            val cx = cfg.centerX.takeIf { it > 0 }?.toFloat() ?: (screenWidth * 0.72f)
-            val cy = cfg.centerY.takeIf { it > 0 }?.toFloat() ?: (screenHeight * 0.5f)
-            injector.up(PTR_FPS_AIM, aimX, aimY)
-            aimX = cx
-            aimY = cy
-            aimAnchorX = cx
-            injector.down(PTR_FPS_AIM, aimX, aimY)
-        } else {
-            injector.move(PTR_FPS_AIM, aimX, aimY)
-        }
-    }
-
-    // --- Joystick ---
-
-    private fun setJoyDirection(keyName: String, pressed: Boolean) {
-        val cfg = profile.joystick
-        synchronized(joystickLock) {
-            when (EvdevKeyMapper.normalize(keyName)) {
-                EvdevKeyMapper.normalize(cfg.keyUp) -> joyUpPressed = pressed
-                EvdevKeyMapper.normalize(cfg.keyDown) -> joyDownPressed = pressed
-                EvdevKeyMapper.normalize(cfg.keyLeft) -> joyLeftPressed = pressed
-                EvdevKeyMapper.normalize(cfg.keyRight) -> joyRightPressed = pressed
-            }
-        }
-        updateJoystickTouch()
-    }
-
-    private fun resetJoystickState() {
-        val liftPos: Pair<Float, Float>?
-        synchronized(joystickLock) {
-            joyGen++
-            joyInterpRunnable?.let { handler.removeCallbacks(it) }
-            joyInterpRunnable = null
-            joyUpPressed = false
-            joyDownPressed = false
-            joyLeftPressed = false
-            joyRightPressed = false
-            liftPos = if (joyTouchDown) {
-                joyTouchDown = false
-                joyCurX to joyCurY
-            } else {
-                null
-            }
-        }
-        liftPos?.let { (x, y) ->
-            injector.up(PTR_JOYSTICK, x, y)
-        }
-    }
-
-    private fun updateJoystickTouch() {
-        val cfg = profile.joystick
-        if (!cfg.enabled) return
-
-        var liftPos: Pair<Float, Float>? = null
-        var needDownAt: Pair<Float, Float>? = null
-        var immediateMoveTo: Pair<Float, Float>? = null
-        var interpRunnable: Runnable? = null
-        var stepDelayMs = 0L
-
-        synchronized(joystickLock) {
-            joyGen++
-            val myGen = joyGen
-            joyInterpRunnable?.let { handler.removeCallbacks(it) }
-            joyInterpRunnable = null
-
-            val target = JoystickMath.computeTarget(
-                centerX = cfg.centerX.toFloat(),
-                centerY = cfg.centerY.toFloat(),
-                baseRadius = cfg.radius,
-                upPressed = joyUpPressed,
-                downPressed = joyDownPressed,
-                leftPressed = joyLeftPressed,
-                rightPressed = joyRightPressed,
-                oppositeCancellation = cfg.oppositeCancellation,
-                shiftWalkActive = shiftWasdMode && shiftPressed
-            )
-            if (target == null) {
-                if (joyTouchDown) {
-                    joyTouchDown = false
-                    liftPos = joyCurX to joyCurY
-                }
-                return@synchronized
-            }
-
-            val cx = cfg.centerX.toFloat()
-            val cy = cfg.centerY.toFloat()
-            val (tx, ty) = applyRandomOffset(target.targetX, target.targetY, randomJoyEnabled, randomJoyRadius)
-
-            if (!joyTouchDown) {
-                joyTouchDown = true
-                joyCurX = cx
-                joyCurY = cy
-                needDownAt = cx to cy
-            }
-
-            if (cfg.delay > 0) {
-                val steps = (cfg.delay / 4).coerceIn(2, 6)
-                val stepIntervalMs = (cfg.delay / 3).coerceIn(4, 16).toLong()
-                val startX = joyCurX
-                val startY = joyCurY
-                var step = 1
-                val runnable = object : Runnable {
-                    override fun run() {
-                        var stuckLift: Pair<Float, Float>? = null
-                        val moveTo: Pair<Float, Float>? = synchronized(joystickLock) {
-                            if (myGen != joyGen || !joyTouchDown || !active) return@synchronized null
-                            if (!joyUpPressed && !joyDownPressed && !joyLeftPressed && !joyRightPressed) {
-                                joyTouchDown = false
-                                stuckLift = joyCurX to joyCurY
-                                joyInterpRunnable = null
-                                return@synchronized null
-                            }
-                            val t = step.toFloat() / steps
-                            joyCurX = startX + (tx - startX) * t
-                            joyCurY = startY + (ty - startY) * t
-                            val pos = joyCurX to joyCurY
-                            if (step < steps) {
-                                step++
-                                handler.postDelayed(this, stepIntervalMs)
-                            } else {
-                                joyInterpRunnable = null
-                            }
-                            pos
-                        }
-                        stuckLift?.let { (x, y) -> injector.up(PTR_JOYSTICK, x, y) }
-                        if (moveTo != null) {
-                            injector.move(PTR_JOYSTICK, moveTo.first, moveTo.second)
-                        }
-                    }
-                }
-                joyInterpRunnable = runnable
-                interpRunnable = runnable
-                stepDelayMs = stepIntervalMs
-            } else {
-                joyCurX = tx
-                joyCurY = ty
-                immediateMoveTo = tx to ty
-            }
-        }
-
-        liftPos?.let { (x, y) -> injector.up(PTR_JOYSTICK, x, y) }
-        needDownAt?.let { (x, y) -> injector.down(PTR_JOYSTICK, x, y) }
-        immediateMoveTo?.let { (x, y) -> injector.move(PTR_JOYSTICK, x, y) }
-        interpRunnable?.let { handler.postDelayed(it, stepDelayMs) }
-    }
-
     // --- MacroEngine.Callbacks ---
 
     private fun macroPointerId(runId: Long): Long = PTR_MACRO_BASE + (runId and 0x3FL)
@@ -1330,9 +985,9 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
             "off" -> setFpsMode(false)
             "switch" -> setFpsMode(!fpsMode)
             "reset" -> {
-                liftAimPointer()
+                fpsAimController.liftAimPointer()
                 if (fpsMode && profile.fpsCamera.enabled) {
-                    ensureAimDown()
+                    fpsAimController.ensureAimDown()
                 }
             }
         }
@@ -1353,38 +1008,6 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
         val oy = (Random.nextFloat() * 2f - 1f) * radius
         return (x + ox).coerceIn(0f, screenWidth.toFloat()) to (y + oy).coerceIn(0f, screenHeight.toFloat())
     }
-
-    private fun detectImeVisible(): Boolean {
-        val out = executeCommand("dumpsys input_method | grep -E 'mInputShown|isInputViewShown|mImeWindowVis'")
-        if (out.isBlank() || out.startsWith("ERROR:")) return false
-        if (IME_SHOWN_PATTERN.matcher(out).find()) return true
-        val m = IME_VIS_PATTERN.matcher(out)
-        while (m.find()) {
-            val raw = m.group(1) ?: continue
-            val vis = if (raw.startsWith("0x", ignoreCase = true)) {
-                raw.substring(2).toIntOrNull(16) ?: 0
-            } else {
-                raw.toIntOrNull(10) ?: 0
-            }
-            if ((vis and 0x2) != 0) return true
-        }
-        return false
-    }
-
-    private fun getSystemContext(): Context? {
-        serviceContext?.let { return it }
-        return runCatching {
-            val at = Class.forName("android.app.ActivityThread")
-            val current = at.getMethod("currentActivityThread").invoke(null)
-                ?: at.getMethod("systemMain").invoke(null)
-            at.getMethod("getSystemContext").invoke(current) as? Context
-        }.getOrNull()
-    }
-
-    private fun getTaskDisplayId(task: ActivityManager.RunningTaskInfo): Int = runCatching {
-        val f = task.javaClass.getField("displayId")
-        f.getInt(task)
-    }.getOrDefault(0)
 
     private fun logDiag(msg: String) {
         if (!diagnosticsEnabled) return
