@@ -67,6 +67,7 @@ import com.dha.axisforge.service.DiagnosticsLogger
 import com.dha.axisforge.graphics.DisplayColorManager
 import com.dha.axisforge.graphics.ResolutionDpiManager
 import com.dha.axisforge.ui.main.MainGraphicsDialogs
+import com.dha.axisforge.ui.main.MainSettingsDialog
 import com.dha.axisforge.ui.main.MainSlotDialogs
 import com.dha.axisforge.model.AppPreferences
 import com.dha.axisforge.model.ColorSettings
@@ -248,7 +249,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
             lib.add(dest.absolutePath)
             AppPreferences.saveCursorLibrary(this, lib)
             AppPreferences.setSelectedCursorPath(this, dest.absolutePath)
-            activeSettingsCursorGrid?.let { setupCursorLibraryGrid(it) }
+            activeSettingsCursorGrid?.let { MainSettingsDialog.setupCursorLibraryGrid(this, it, settingsDialogHost) }
         }.onFailure {
             Toast.makeText(this, R.string.import_failed, Toast.LENGTH_SHORT).show()
         }
@@ -328,7 +329,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
             lib.add(dest.absolutePath)
             AppPreferences.saveFloatIconLibrary(this, lib)
             AppPreferences.setFloatIconPath(this, dest.absolutePath)
-            activeSettingsFloatIconGrid?.let { setupFloatIconLibraryGrid(it) }
+            activeSettingsFloatIconGrid?.let { MainSettingsDialog.setupFloatIconLibraryGrid(this, it, settingsDialogHost) }
         }.onFailure {
             Toast.makeText(this, R.string.import_failed, Toast.LENGTH_SHORT).show()
         }
@@ -1274,473 +1275,41 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         tvPermissionsBadge.setTextColor(ContextCompat.getColor(this, textColorRes))
     }
 
-    private fun showSettingsDialog() {
-        val mediumType = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-        val v = layoutInflater.inflate(R.layout.inline_cursor_settings, null)
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.bg_af_card)
-            setPadding(dp(16), dp(16), dp(16), dp(16))
-        }
-
-        // Borderless typographic header with bottom hairline
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setBackgroundResource(R.drawable.bg_af_arcade_header)
-            setPadding(0, 0, 0, dp(8))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(44)
-            ).apply { bottomMargin = dp(12) }
-        }
-        val titleTv = TextView(this).apply {
-            text = getString(R.string.section_setting_title)
-            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.af_text))
-            textSize = 16f
-            typeface = mediumType
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        val closeBtn = ImageView(this).apply {
-            setImageResource(R.drawable.ic_af_close)
-            setColorFilter(ContextCompat.getColor(this@MainActivity, R.color.af_text_secondary))
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-            contentDescription = getString(R.string.close)
-            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
-        }
-        header.addView(titleTv)
-        header.addView(closeBtn)
-
-        val scrollContent = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(v)
-        }
-
-        // Hallmark Darkroom Backup & Restore segmented strip (36dp flat, 1dp vertical divider)
-        scrollContent.addView(TextView(this).apply {
-            text = getString(R.string.backup_section_title)
-            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.af_text_muted))
-            textSize = 12f
-            typeface = mediumType
-            setPadding(0, dp(12), 0, dp(6))
-        })
-        val backupStrip = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setBackgroundResource(R.drawable.bg_af_btn)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(36)
-            )
-        }
-        val btnFullBackup = TextView(this).apply {
-            text = getString(R.string.backup_full_btn)
-            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.af_text))
-            textSize = 13f
-            typeface = mediumType
-            gravity = Gravity.CENTER
-            isClickable = true
-            isFocusable = true
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
-            setOnClickListener {
-                val stamp = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date())
-                fullBackupExportLauncher.launch("AxisForge-backup-$stamp.zip")
-            }
-        }
-        val btnRestoreBackup = TextView(this).apply {
-            text = getString(R.string.backup_restore_btn)
-            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.af_text))
-            textSize = 13f
-            typeface = mediumType
-            gravity = Gravity.CENTER
-            isClickable = true
-            isFocusable = true
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
-            setOnClickListener {
-                fullBackupImportLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
-            }
-        }
-        backupStrip.addView(btnFullBackup)
-        backupStrip.addView(View(this).apply {
-            setBackgroundColor(ContextCompat.getColor(this@MainActivity, R.color.af_stroke))
-            layoutParams = LinearLayout.LayoutParams(dp(1), LinearLayout.LayoutParams.MATCH_PARENT)
-        })
-        backupStrip.addView(btnRestoreBackup)
-        scrollContent.addView(backupStrip)
-
-        val exitBtn = AppCompatButton(this).apply {
-            text = getString(R.string.exit_app)
-            isAllCaps = false
-            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.af_danger))
-            textSize = 13f
-            typeface = mediumType
-            stateListAnimator = null
-            setBackgroundResource(R.drawable.bg_af_arcade_row_danger)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(40)
-            ).apply { topMargin = dp(12) }
-        }
-        scrollContent.addView(exitBtn)
-
-        root.addView(header)
-        root.addView(
-            ScrollView(this).apply {
-                isVerticalScrollBarEnabled = false
-                addView(scrollContent)
-            },
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-        )
-
-        val dlg = AlertDialog.Builder(this)
-            .setView(root)
-            .create()
-        dlg.window?.setBackgroundDrawableResource(android.R.color.transparent)
-        closeBtn.setOnClickListener { dlg.dismiss() }
-
-        val themeGroup = v.findViewById<RadioGroup>(R.id.themeMode)
-        when (AppPreferences.getThemeMode(this)) {
-            "dark" -> themeGroup.check(R.id.themeDark)
-            "light" -> themeGroup.check(R.id.themeLight)
-            else -> themeGroup.check(R.id.themeSystem)
-        }
-        themeGroup.setOnCheckedChangeListener { _, checkedId ->
-            val mode = when (checkedId) {
-                R.id.themeDark -> "dark"
-                R.id.themeLight -> "light"
-                else -> "system"
-            }
-            AppPreferences.setThemeMode(this, mode)
-            applySavedUiPreferences()
-        }
-
-        val orientGroup = v.findViewById<RadioGroup>(R.id.orientationMode)
-        when (AppPreferences.getOrientationMode(this)) {
-            "portrait" -> orientGroup.check(R.id.orientationPortrait)
-            "landscape" -> orientGroup.check(R.id.orientationLandscape)
-            else -> orientGroup.check(R.id.orientationSystem)
-        }
-        orientGroup.setOnCheckedChangeListener { _, checkedId ->
-            val mode = when (checkedId) {
-                R.id.orientationPortrait -> "portrait"
-                R.id.orientationLandscape -> "landscape"
-                else -> "system"
-            }
-            AppPreferences.setOrientationMode(this, mode)
-            applySavedUiPreferences()
-        }
-
-        val langPairs = listOf(
-            v.findViewById<AppCompatRadioButton>(R.id.languageSystem) to "system",
-            v.findViewById<AppCompatRadioButton>(R.id.languageVietnamese) to "vi",
-            v.findViewById<AppCompatRadioButton>(R.id.languageEnglish) to "en",
-            v.findViewById<AppCompatRadioButton>(R.id.languagePortugueseBrazil) to "pt-BR",
-            v.findViewById<AppCompatRadioButton>(R.id.languageIndonesian) to "id",
-            v.findViewById<AppCompatRadioButton>(R.id.languageSpanish) to "es",
-            v.findViewById<AppCompatRadioButton>(R.id.languageThai) to "th"
-        )
-        val savedLang = AppPreferences.getLanguageMode(this).let { if (it == "in") "id" else it }
-        langPairs.forEach { (rb, code) ->
-            rb.isChecked = (code == savedLang)
-            rb.setOnClickListener {
-                langPairs.forEach { (other, c) -> other.isChecked = (c == code) }
-                AppPreferences.setLanguageMode(this, code)
-                val tag = if (code == "system") "" else code
-                AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tag))
-            }
-        }
-
-        val sizeLabel = v.findViewById<TextView>(R.id.sizeLabel)
-        fun refreshCursorSizeLabel() {
-            sizeLabel.text = getString(R.string.size_format, AppPreferences.getCursorSizePx(this))
-        }
-        refreshCursorSizeLabel()
-        v.findViewById<View>(R.id.btnSizeMinus).setOnClickListener {
-            AppPreferences.setCursorSizePx(this, AppPreferences.getCursorSizePx(this) - 4)
-            refreshCursorSizeLabel()
-        }
-        v.findViewById<View>(R.id.btnSizePlus).setOnClickListener {
-            AppPreferences.setCursorSizePx(this, AppPreferences.getCursorSizePx(this) + 4)
-            refreshCursorSizeLabel()
-        }
-
-        val cursorGrid = v.findViewById<GridLayout>(R.id.cursorLibrary)
-        activeSettingsCursorGrid = cursorGrid
-        setupCursorLibraryGrid(cursorGrid)
-
-        val floatSizeLabel = v.findViewById<TextView>(R.id.floatSizeLabel)
-        fun refreshFloatSizeLabel() {
-            floatSizeLabel.text = getString(R.string.float_icon_size_format, AppPreferences.getFloatIconSizeDp(this))
-        }
-        refreshFloatSizeLabel()
-        v.findViewById<View>(R.id.btnFloatSizeMinus).setOnClickListener {
-            AppPreferences.setFloatIconSizeDp(this, AppPreferences.getFloatIconSizeDp(this) - 4)
-            refreshFloatSizeLabel()
-        }
-        v.findViewById<View>(R.id.btnFloatSizePlus).setOnClickListener {
-            AppPreferences.setFloatIconSizeDp(this, AppPreferences.getFloatIconSizeDp(this) + 4)
-            refreshFloatSizeLabel()
-        }
-
-        val floatOpacityLabel = v.findViewById<TextView>(R.id.floatOpacityLabel)
-        fun refreshFloatOpacityLabel() {
-            floatOpacityLabel.text = getString(R.string.float_icon_opacity_format, AppPreferences.getFloatIconOpacity(this))
-        }
-        refreshFloatOpacityLabel()
-        v.findViewById<View>(R.id.btnFloatOpacityMinus).setOnClickListener {
-            AppPreferences.setFloatIconOpacity(this, AppPreferences.getFloatIconOpacity(this) - 10)
-            refreshFloatOpacityLabel()
-        }
-        v.findViewById<View>(R.id.btnFloatOpacityPlus).setOnClickListener {
-            AppPreferences.setFloatIconOpacity(this, AppPreferences.getFloatIconOpacity(this) + 10)
-            refreshFloatOpacityLabel()
-        }
-
-        val floatIconGrid = v.findViewById<GridLayout>(R.id.floatIconLibrary)
-        activeSettingsFloatIconGrid = floatIconGrid
-        setupFloatIconLibraryGrid(floatIconGrid)
-
-        val debugSwitch = v.findViewById<SwitchCompat>(R.id.debugModeSwitch)
-        debugSwitch.isChecked = AppPreferences.isDiagnosticsEnabled(this)
-        debugSwitch.setOnCheckedChangeListener { _, checked ->
-            AppPreferences.setDiagnosticsEnabled(this, checked)
-            runCatching { ShizukuServiceManager.service?.setSupportDiagnosticsEnabled(checked) }
-        }
-        v.findViewById<View>(R.id.btnExportDebug).setOnClickListener {
+    private val settingsDialogHost = object : MainSettingsDialog.Host {
+        override fun onExportDebugLog() {
             exportDebugLauncher.launch("debug.txt")
         }
 
-        exitBtn.setOnClickListener {
-            dlg.dismiss()
-            stopService(Intent(this, FloatingOverlayService::class.java))
-            lifecycleScope.launch(Dispatchers.IO) {
-                DisplayColorManager.reset(this@MainActivity)
-                AngleTextureManager.restore(this@MainActivity)
-                ResolutionDpiManager.reset()
-                ShizukuServiceManager.unbind(this@MainActivity)
-            }
-            finishAffinity()
+        override fun onExportFullBackup(fileName: String) {
+            fullBackupExportLauncher.launch(fileName)
         }
-        dlg.setOnDismissListener {
+
+        override fun onImportFullBackup() {
+            fullBackupImportLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+        }
+
+        override fun onImportCursor(grid: GridLayout) {
+            activeSettingsCursorGrid = grid
+            importCursorLauncher.launch(arrayOf("image/*"))
+        }
+
+        override fun onImportFloatIcon(grid: GridLayout) {
+            activeSettingsFloatIconGrid = grid
+            importFloatIconLauncher.launch(arrayOf("image/*"))
+        }
+
+        override fun onApplyUiPreferences() {
+            applySavedUiPreferences()
+        }
+
+        override fun onDismiss() {
             activeSettingsCursorGrid = null
             activeSettingsFloatIconGrid = null
         }
-        dlg.show()
     }
 
-    private fun setupCursorLibraryGrid(grid: GridLayout) {
-        grid.removeAllViews()
-        val selectedSkin = AppPreferences.getSelectedCursorSkin(this)
-        val selectedPath = AppPreferences.getSelectedCursorPath(this)
-        val builtInDrawables = listOf(
-            R.drawable.cursor_default,
-            R.drawable.ic_cursor_amber_dart,
-            R.drawable.ic_cursor_reticle,
-            R.drawable.ic_cursor_inverted
-        )
-        builtInDrawables.forEachIndexed { idx, drawableRes ->
-            val isSelected = selectedPath == null && idx == selectedSkin
-            val cell = ImageView(this).apply {
-                setImageResource(drawableRes)
-                scaleType = ImageView.ScaleType.CENTER_INSIDE
-                setPadding(dp(10), dp(10), dp(10), dp(10))
-                setBackgroundResource(if (isSelected) R.drawable.bg_cursor_selected else R.drawable.bg_cursor_unselected)
-                layoutParams = GridLayout.LayoutParams().apply {
-                    width = dp(52)
-                    height = dp(52)
-                    setMargins(dp(4), dp(4), dp(4), dp(4))
-                }
-                setOnClickListener {
-                    AppPreferences.setSelectedCursorPath(this@MainActivity, null)
-                    AppPreferences.setSelectedCursorSkin(this@MainActivity, idx)
-                    setupCursorLibraryGrid(grid)
-                }
-            }
-            grid.addView(cell)
-        }
-
-        val customPaths = AppPreferences.loadCursorLibrary(this).filter { File(it).exists() }
-        val dangerColor = ContextCompat.getColor(this, R.color.af_danger)
-        val surfaceColor = ContextCompat.getColor(this, R.color.af_surface)
-        val secondaryColor = ContextCompat.getColor(this, R.color.af_text_secondary)
-
-        fun makeCustomDeleteBadge(onDelete: () -> Unit): ImageView = ImageView(this).apply {
-            setImageResource(R.drawable.ic_af_close)
-            setColorFilter(dangerColor)
-            setPadding(dp(3), dp(3), dp(3), dp(3))
-            contentDescription = getString(R.string.remove)
-            background = android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-                cornerRadius = 0f
-                setColor(surfaceColor)
-                setStroke(dp(1), dangerColor)
-            }
-            isClickable = true
-            isFocusable = true
-            layoutParams = FrameLayout.LayoutParams(dp(18), dp(18), Gravity.TOP or Gravity.END)
-            setOnClickListener { onDelete() }
-        }
-
-        customPaths.forEach { path ->
-            val isSelected = selectedPath == path
-            val bmp = runCatching { BitmapFactory.decodeFile(path) }.getOrNull()
-            fun deleteCursor() {
-                val updated = AppPreferences.loadCursorLibrary(this@MainActivity).filter { it != path }
-                AppPreferences.saveCursorLibrary(this@MainActivity, updated)
-                runCatching { File(path).delete() }
-                if (AppPreferences.getSelectedCursorPath(this@MainActivity) == path) {
-                    AppPreferences.setSelectedCursorPath(this@MainActivity, null)
-                }
-                setupCursorLibraryGrid(grid)
-            }
-            val tile = FrameLayout(this).apply {
-                setBackgroundResource(if (isSelected) R.drawable.bg_cursor_selected else R.drawable.bg_cursor_unselected)
-                layoutParams = GridLayout.LayoutParams().apply {
-                    width = dp(52)
-                    height = dp(52)
-                    setMargins(dp(4), dp(4), dp(4), dp(4))
-                }
-            }
-            tile.addView(ImageView(this).apply {
-                setImageBitmap(bmp)
-                scaleType = ImageView.ScaleType.CENTER_INSIDE
-                setPadding(dp(6), dp(6), dp(6), dp(6))
-                layoutParams = FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.MATCH_PARENT
-                )
-                setOnClickListener {
-                    AppPreferences.setSelectedCursorPath(this@MainActivity, path)
-                    setupCursorLibraryGrid(grid)
-                }
-                setOnLongClickListener {
-                    deleteCursor()
-                    true
-                }
-            })
-            tile.addView(makeCustomDeleteBadge { deleteCursor() })
-            grid.addView(tile)
-        }
-
-        val addBtn = ImageView(this).apply {
-            setImageResource(R.drawable.ic_af_plus)
-            setColorFilter(secondaryColor)
-            setPadding(dp(14), dp(14), dp(14), dp(14))
-            contentDescription = getString(R.string.add_game)
-            setBackgroundResource(R.drawable.bg_cursor_unselected)
-            isClickable = true
-            isFocusable = true
-            layoutParams = GridLayout.LayoutParams().apply {
-                width = dp(52)
-                height = dp(52)
-                setMargins(dp(4), dp(4), dp(4), dp(4))
-            }
-            setOnClickListener {
-                importCursorLauncher.launch(arrayOf("image/*"))
-            }
-        }
-        grid.addView(addBtn)
-    }
-
-    private fun setupFloatIconLibraryGrid(grid: GridLayout) {
-        grid.removeAllViews()
-        val selectedPath = AppPreferences.getFloatIconPath(this)
-        val dangerColor = ContextCompat.getColor(this, R.color.af_danger)
-        val surfaceColor = ContextCompat.getColor(this, R.color.af_surface)
-        val secondaryColor = ContextCompat.getColor(this, R.color.af_text_secondary)
-
-        val defaultIv = ImageView(this).apply {
-            setImageResource(R.mipmap.app_icon_nobg)
-            scaleType = ImageView.ScaleType.CENTER_INSIDE
-            setPadding(dp(6), dp(6), dp(6), dp(6))
-            setBackgroundResource(if (selectedPath == null) R.drawable.bg_cursor_selected else R.drawable.bg_cursor_unselected)
-            layoutParams = GridLayout.LayoutParams().apply {
-                width = dp(52)
-                height = dp(52)
-                setMargins(dp(4), dp(4), dp(4), dp(4))
-            }
-            setOnClickListener {
-                AppPreferences.setFloatIconPath(this@MainActivity, null)
-                setupFloatIconLibraryGrid(grid)
-            }
-        }
-        grid.addView(defaultIv)
-
-        val customPaths = AppPreferences.loadFloatIconLibrary(this).filter { File(it).exists() }
-        customPaths.forEach { path ->
-            val isSelected = selectedPath == path
-            val bmp = runCatching { BitmapFactory.decodeFile(path) }.getOrNull()
-            fun deleteFloatIcon() {
-                val updated = AppPreferences.loadFloatIconLibrary(this@MainActivity).filter { it != path }
-                AppPreferences.saveFloatIconLibrary(this@MainActivity, updated)
-                runCatching { File(path).delete() }
-                if (AppPreferences.getFloatIconPath(this@MainActivity) == path) {
-                    AppPreferences.setFloatIconPath(this@MainActivity, null)
-                }
-                setupFloatIconLibraryGrid(grid)
-            }
-            val tile = FrameLayout(this).apply {
-                setBackgroundResource(if (isSelected) R.drawable.bg_cursor_selected else R.drawable.bg_cursor_unselected)
-                layoutParams = GridLayout.LayoutParams().apply {
-                    width = dp(52)
-                    height = dp(52)
-                    setMargins(dp(4), dp(4), dp(4), dp(4))
-                }
-            }
-            tile.addView(ImageView(this).apply {
-                setImageBitmap(bmp)
-                scaleType = ImageView.ScaleType.CENTER_INSIDE
-                setPadding(dp(6), dp(6), dp(6), dp(6))
-                layoutParams = FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.MATCH_PARENT
-                )
-                setOnClickListener {
-                    AppPreferences.setFloatIconPath(this@MainActivity, path)
-                    setupFloatIconLibraryGrid(grid)
-                }
-                setOnLongClickListener {
-                    deleteFloatIcon()
-                    true
-                }
-            })
-            tile.addView(ImageView(this).apply {
-                setImageResource(R.drawable.ic_af_close)
-                setColorFilter(dangerColor)
-                setPadding(dp(3), dp(3), dp(3), dp(3))
-                contentDescription = getString(R.string.remove)
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-                    cornerRadius = 0f
-                    setColor(surfaceColor)
-                    setStroke(dp(1), dangerColor)
-                }
-                isClickable = true
-                isFocusable = true
-                layoutParams = FrameLayout.LayoutParams(dp(18), dp(18), Gravity.TOP or Gravity.END)
-                setOnClickListener { deleteFloatIcon() }
-            })
-            grid.addView(tile)
-        }
-
-        val addBtn = ImageView(this).apply {
-            setImageResource(R.drawable.ic_af_plus)
-            setColorFilter(secondaryColor)
-            setPadding(dp(14), dp(14), dp(14), dp(14))
-            contentDescription = getString(R.string.add_game)
-            setBackgroundResource(R.drawable.bg_cursor_unselected)
-            isClickable = true
-            isFocusable = true
-            layoutParams = GridLayout.LayoutParams().apply {
-                width = dp(52)
-                height = dp(52)
-                setMargins(dp(4), dp(4), dp(4), dp(4))
-            }
-            setOnClickListener {
-                importFloatIconLauncher.launch(arrayOf("image/*"))
-            }
-        }
-        grid.addView(addBtn)
-    }
+    private fun showSettingsDialog() =
+        MainSettingsDialog.show(this, settingsDialogHost)
 
     private fun loadGamesAndRefresh() {
         games.clear()
