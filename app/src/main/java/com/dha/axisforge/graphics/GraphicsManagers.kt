@@ -141,7 +141,7 @@ object AngleTextureManager {
                 append(putOrDeleteGlobal("angle_gl_driver_selection_pkgs", pkgs.joinToString(",")))
                 append(" && ")
                 append(putOrDeleteGlobal("angle_gl_driver_selection_values", vals.joinToString(",")))
-                append(" && setprop debug.angle.feature_overrides_enabled ${shellEscape(features)}")
+                append(" && setprop debug.angle.feature_overrides_enabled ${shellQuote(features)}")
                 append(" && (am refresh-settings-cache >/dev/null 2>&1 || true) && echo VDM_TEXTURE_LOD_OK")
             }
             val out = ShizukuServiceManager.executeShell(angleCmd)
@@ -159,7 +159,7 @@ object AngleTextureManager {
         var downscaleOk = true
         if (scalePercent >= 100) {
             if (prefs.getBoolean(scaleKey, false)) {
-                val cmd = "(cmd game reset ${shellEscape(pkg)} >/dev/null 2>&1 || cmd game downscale disable ${shellEscape(pkg)} >/dev/null 2>&1) && echo VDM_GAME_DOWNSCALE_OK"
+                val cmd = "(cmd game reset ${shellQuote(pkg)} >/dev/null 2>&1 || cmd game downscale disable ${shellQuote(pkg)} >/dev/null 2>&1) && echo VDM_GAME_DOWNSCALE_OK"
                 val out = ShizukuServiceManager.executeShell(cmd)
                 downscaleOk = out.lineSequence().any { it.trim() == "VDM_GAME_DOWNSCALE_OK" }
                 if (downscaleOk) prefs.edit().remove(scaleKey).commit()
@@ -169,7 +169,7 @@ object AngleTextureManager {
             val scaleStr = String.format(Locale.US, "%.2f", snapped / 100f)
                 .trimEnd('0')
                 .trimEnd('.')
-            val escapedPkg = shellEscape(pkg)
+            val escapedPkg = shellQuote(pkg)
             val cmd = "(cmd game set --downscale $scaleStr $escapedPkg >/dev/null 2>&1" +
                 " || cmd game set --mode 2 --downscale $scaleStr $escapedPkg >/dev/null 2>&1" +
                 " || cmd game downscale $scaleStr $escapedPkg >/dev/null 2>&1)" +
@@ -195,7 +195,7 @@ object AngleTextureManager {
         if (pkg != null) {
             val scaleKey = "game_downscale_applied_$pkg"
             if (prefs.getBoolean(scaleKey, false)) {
-                val cmd = "(cmd game reset ${shellEscape(pkg)} >/dev/null 2>&1 || cmd game downscale disable ${shellEscape(pkg)} >/dev/null 2>&1) && echo VDM_GAME_DOWNSCALE_OK"
+                val cmd = "(cmd game reset ${shellQuote(pkg)} >/dev/null 2>&1 || cmd game downscale disable ${shellQuote(pkg)} >/dev/null 2>&1) && echo VDM_GAME_DOWNSCALE_OK"
                 val out = ShizukuServiceManager.executeShell(cmd)
                 downscaleOk = out.lineSequence().any { it.trim() == "VDM_GAME_DOWNSCALE_OK" }
                 if (downscaleOk) prefs.edit().remove(scaleKey).commit()
@@ -225,7 +225,7 @@ object AngleTextureManager {
             append(" && ")
             append(putOrDeleteGlobal("angle_gl_driver_selection_values", vals.joinToString(",")))
             if (currentFeatures == appliedFeatures) {
-                append(" && setprop debug.angle.feature_overrides_enabled ${shellEscape(priorFeatures)}")
+                append(" && setprop debug.angle.feature_overrides_enabled ${shellQuote(priorFeatures)}")
             }
             append(" && (am refresh-settings-cache >/dev/null 2>&1 || true) && echo VDM_TEXTURE_LOD_OK")
         }
