@@ -17,6 +17,7 @@ internal class FpsAimController(
     private val screenSizeProvider: () -> Pair<Int, Int>,
     private val densityDpiProvider: () -> Int
 ) {
+    private val lock = Any()
     @Volatile private var adsActive = false
     private var adsDownTimeMs = 0L
     private var aimDown = false
@@ -64,6 +65,12 @@ internal class FpsAimController(
     }
 
     fun ensureAimDown() {
+        synchronized(lock) {
+            ensureAimDownLocked()
+        }
+    }
+
+    private fun ensureAimDownLocked() {
         if (!aimDown) {
             val cfg = configProvider()
             val (sw, sh) = screenSizeProvider()
@@ -79,6 +86,12 @@ internal class FpsAimController(
     }
 
     fun liftAimPointer() {
+        synchronized(lock) {
+            liftAimPointerLocked()
+        }
+    }
+
+    private fun liftAimPointerLocked() {
         handler.removeCallbacks(idleRecenterRunnable)
         if (aimDown) {
             aimDown = false
@@ -87,18 +100,22 @@ internal class FpsAimController(
     }
 
     fun cancelForPhysicalTouch() {
-        handler.removeCallbacks(idleRecenterRunnable)
-        aimDown = false
-        lastMouseNs = 0L
-        lastMouseYNs = 0L
+        synchronized(lock) {
+            handler.removeCallbacks(idleRecenterRunnable)
+            aimDown = false
+            lastMouseNs = 0L
+            lastMouseYNs = 0L
+        }
     }
 
     fun resetAfterPhysicalTouch() {
-        liftAimPointer()
-        aimDown = false
-        lastMouseNs = 0L
-        lastMouseYNs = 0L
-        ensureAimDown()
+        synchronized(lock) {
+            liftAimPointerLocked()
+            aimDown = false
+            lastMouseNs = 0L
+            lastMouseYNs = 0L
+            ensureAimDownLocked()
+        }
     }
 
     fun cancelPendingRecenter() {
@@ -113,63 +130,67 @@ internal class FpsAimController(
     }
 
     fun performIdleRecenter() {
-        if (!canRecenter()) return
-        val cfg = configProvider()
-        if (!isFpsMode() || !cfg.enabled || !cfg.idleRecenterEnabled || !aimDown) return
-        if (isFireHeld() || hasActiveRadials()) return
-        val (sw, sh) = screenSizeProvider()
-        val cx = cfg.centerX.takeIf { it > 0 }?.toFloat() ?: (sw * 0.72f)
-        val cy = cfg.centerY.takeIf { it > 0 }?.toFloat() ?: (sh * 0.5f)
-        if (hypot(aimX - cx, aimY - cy) <= 120f) return
-        injector.up(pointerId, aimX, aimY)
-        aimX = cx
-        aimY = cy
-        aimAnchorX = cx
-        aimAnchorY = cy
-        injector.down(pointerId, aimX, aimY)
-    }
-
-    fun handleMouseDelta(dx: Int, dy: Int, count: Int) {
-        val cfg = configProvider()
-        ensureAimDown()
-        if (cfg.idleRecenterEnabled) {
-            scheduleIdleRecenter()
-        }
-
-        val (sw, sh) = screenSizeProvider()
-        val nowNs = System.nanoTime()
-        val result = FpsLookMath.computeStep(
-            cfg = cfg,
-            dx = dx,
-            dy = dy,
-            count = count,
-            currentAimX = aimX,
-            currentAimY = aimY,
-            aimAnchorX = aimAnchorX,
-            densityDpi = densityDpiProvider(),
-            screenWidth = sw,
-            screenHeight = sh,
-            fireActive = isFireHeld(),
-            adsActive = adsActive,
-            nowNs = nowNs,
-            lastMouseNs = lastMouseNs,
-            lastMouseYNs = lastMouseYNs
-        )
-        aimX = result.aimX
-        aimY = result.aimY
-        lastMouseYNs = result.updatedLastMouseYNs
-        lastMouseNs = nowNs
-
-        if (result.outOfBounds) {
+        synchronized(lock) {
+            if (!canRecenter()) return
+            val cfg = configProvider()
+            if (!isFpsMode() || !cfg.enabled || !cfg.idleRecenterEnabled || !aimDown) return
+            if (isFireHeld() || hasActiveRadials()) return
+            val (sw, sh) = screenSizeProvider()
             val cx = cfg.centerX.takeIf { it > 0 }?.toFloat() ?: (sw * 0.72f)
             val cy = cfg.centerY.takeIf { it > 0 }?.toFloat() ?: (sh * 0.5f)
+            if (hypot(aimX - cx, aimY - cy) <= 120f) return
             injector.up(pointerId, aimX, aimY)
             aimX = cx
             aimY = cy
             aimAnchorX = cx
+            aimAnchorY = cy
             injector.down(pointerId, aimX, aimY)
-        } else {
-            injector.move(pointerId, aimX, aimY)
+        }
+    }
+
+    fun handleMouseDelta(dx: Int, dy: Int, count: Int) {
+        synchronized(lock) {
+            val cfg = configProvider()
+            ensureAimDownLocked()
+            if (cfg.idleRecenterEnabled) {
+                scheduleIdleRecenter()
+            }
+
+            val (sw, sh) = screenSizeProvider()
+            val nowNs = System.nanoTime()
+            val result = FpsLookMath.computeStep(
+                cfg = cfg,
+                dx = dx,
+                dy = dy,
+                count = count,
+                currentAimX = aimX,
+                currentAimY = aimY,
+                aimAnchorX = aimAnchorX,
+                densityDpi = densityDpiProvider(),
+                screenWidth = sw,
+                screenHeight = sh,
+                fireActive = isFireHeld(),
+                adsActive = adsActive,
+                nowNs = nowNs,
+                lastMouseNs = lastMouseNs,
+                lastMouseYNs = lastMouseYNs
+            )
+            aimX = result.aimX
+            aimY = result.aimY
+            lastMouseYNs = result.updatedLastMouseYNs
+            lastMouseNs = nowNs
+
+            if (result.outOfBounds) {
+                val cx = cfg.centerX.takeIf { it > 0 }?.toFloat() ?: (sw * 0.72f)
+                val cy = cfg.centerY.takeIf { it > 0 }?.toFloat() ?: (sh * 0.5f)
+                injector.up(pointerId, aimX, aimY)
+                aimX = cx
+                aimY = cy
+                aimAnchorX = cx
+                injector.down(pointerId, aimX, aimY)
+            } else {
+                injector.move(pointerId, aimX, aimY)
+            }
         }
     }
 }

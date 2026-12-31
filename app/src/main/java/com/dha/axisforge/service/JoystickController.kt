@@ -77,7 +77,6 @@ internal class JoystickController(
     }
 
     fun reset() {
-        val liftPos: Pair<Float, Float>?
         synchronized(lock) {
             gen++
             interpRunnable?.let { handler.removeCallbacks(it) }
@@ -86,33 +85,28 @@ internal class JoystickController(
             downPressed = false
             leftPressed = false
             rightPressed = false
-            liftPos = if (touchDown) {
+            if (touchDown) {
                 touchDown = false
-                curX to curY
-            } else {
-                null
+                injector.up(pointerId, curX, curY)
             }
-        }
-        liftPos?.let { (x, y) ->
-            injector.up(pointerId, x, y)
         }
     }
 
     fun updateTouch() {
         val cfg = configProvider()
-        if (!cfg.enabled) return
-
-        var liftPos: Pair<Float, Float>? = null
-        var needDownAt: Pair<Float, Float>? = null
-        var immediateMoveTo: Pair<Float, Float>? = null
-        var pendingRunnable: Runnable? = null
-        var stepDelayMs = 0L
-
         synchronized(lock) {
             gen++
             val myGen = gen
             interpRunnable?.let { handler.removeCallbacks(it) }
             interpRunnable = null
+
+            if (!cfg.enabled) {
+                if (touchDown) {
+                    touchDown = false
+                    injector.up(pointerId, curX, curY)
+                }
+                return
+            }
 
             val target = JoystickMath.computeTarget(
                 centerX = cfg.centerX.toFloat(),
@@ -128,9 +122,9 @@ internal class JoystickController(
             if (target == null) {
                 if (touchDown) {
                     touchDown = false
-                    liftPos = curX to curY
+                    injector.up(pointerId, curX, curY)
                 }
-                return@synchronized
+                return
             }
 
             val cx = cfg.centerX.toFloat()
@@ -141,7 +135,7 @@ internal class JoystickController(
                 touchDown = true
                 curX = cx
                 curY = cy
-                needDownAt = cx to cy
+                injector.down(pointerId, cx, cy)
             }
 
             if (cfg.delay > 0) {
@@ -152,46 +146,34 @@ internal class JoystickController(
                 var step = 1
                 val runnable = object : Runnable {
                     override fun run() {
-                        var stuckLift: Pair<Float, Float>? = null
-                        val moveTo: Pair<Float, Float>? = synchronized(lock) {
-                            if (myGen != gen || !touchDown || !isActive()) return@synchronized null
+                        synchronized(lock) {
+                            if (myGen != gen || !touchDown || !isActive()) return
                             if (!upPressed && !downPressed && !leftPressed && !rightPressed) {
                                 touchDown = false
-                                stuckLift = curX to curY
                                 interpRunnable = null
-                                return@synchronized null
+                                injector.up(pointerId, curX, curY)
+                                return
                             }
                             val t = step.toFloat() / steps
                             curX = startX + (tx - startX) * t
                             curY = startY + (ty - startY) * t
-                            val pos = curX to curY
+                            injector.move(pointerId, curX, curY)
                             if (step < steps) {
                                 step++
                                 handler.postDelayed(this, stepIntervalMs)
                             } else {
                                 interpRunnable = null
                             }
-                            pos
-                        }
-                        stuckLift?.let { (x, y) -> injector.up(pointerId, x, y) }
-                        if (moveTo != null) {
-                            injector.move(pointerId, moveTo.first, moveTo.second)
                         }
                     }
                 }
                 interpRunnable = runnable
-                pendingRunnable = runnable
-                stepDelayMs = stepIntervalMs
+                handler.postDelayed(runnable, stepIntervalMs)
             } else {
                 curX = tx
                 curY = ty
-                immediateMoveTo = tx to ty
+                injector.move(pointerId, tx, ty)
             }
         }
-
-        liftPos?.let { (x, y) -> injector.up(pointerId, x, y) }
-        needDownAt?.let { (x, y) -> injector.down(pointerId, x, y) }
-        immediateMoveTo?.let { (x, y) -> injector.move(pointerId, x, y) }
-        pendingRunnable?.let { handler.postDelayed(it, stepDelayMs) }
     }
 }
