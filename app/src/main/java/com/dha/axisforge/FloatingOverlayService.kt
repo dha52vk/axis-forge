@@ -807,9 +807,10 @@ class FloatingOverlayService : Service() {
         val svc = ShizukuServiceManager.service ?: return
         runCatching {
             val profile = AppPreferences.buildProfile(this, targetPackage, activeSlot, screenWidth, screenHeight)
-            svc.setRandomClickSettings(AppPreferences.getRandomMode(this, targetPackage), 12)
+            val randomMode = AppPreferences.getRandomMode(this, targetPackage)
+            svc.setRandomClickSettings(randomMode, 12)
             val joyRand = AppPreferences.getRandomJoystickLevel(this, targetPackage)
-            svc.setRandomJoystickSettings(joyRand > 0, joyRand)
+            svc.setRandomJoystickSettings(randomMode && joyRand > 0, joyRand)
             svc.setShiftWasdMode(AppPreferences.getShiftWasdMode(this, targetPackage))
             svc.setCursorAreaMode(if (AppPreferences.getCursorAreaLimit(this, targetPackage)) 1 else 0)
             svc.setMouseSensitivity(AppPreferences.getCursorSensitivity(this, targetPackage))

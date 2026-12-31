@@ -179,15 +179,23 @@ object OverlayEngineSettingsDialog {
         }
 
         // TAB 0: INPUT
-        val swRandom = makeSwitchRow(R.string.random_mode, AppPreferences.getRandomMode(appCtx, pkg))
-        val swShift = makeSwitchRow(R.string.shift_wasd_mode, AppPreferences.getShiftWasdMode(appCtx, pkg))
-        tabInput.addView(swRandom.view)
+        val initialRandom = AppPreferences.getRandomMode(appCtx, pkg)
+        val joyRandPanel = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = if (initialRandom) View.VISIBLE else View.GONE
+        }
         val seekJoyRand = addSliderRow(
-            tabInput,
+            joyRandPanel,
             R.string.joystick_random_level,
             50,
             AppPreferences.getRandomJoystickLevel(appCtx, pkg)
         ) { "$it" }
+        val swRandom = palette.makeToggleRow(ctx, loc.getString(R.string.random_mode), initialRandom) { checked ->
+            joyRandPanel.visibility = if (checked) View.VISIBLE else View.GONE
+        }
+        val swShift = makeSwitchRow(R.string.shift_wasd_mode, AppPreferences.getShiftWasdMode(appCtx, pkg))
+        tabInput.addView(swRandom.view)
+        tabInput.addView(joyRandPanel)
         tabInput.addView(swShift.view)
 
         var pendingSwitchKey = AppPreferences.getSwitchKey(appCtx, pkg)
@@ -408,7 +416,7 @@ object OverlayEngineSettingsDialog {
             runCatching {
                 val svc = ShizukuServiceManager.service
                 svc?.setRandomClickSettings(swRandom.isChecked, 12)
-                svc?.setRandomJoystickSettings(seekJoyRand.progress > 0, seekJoyRand.progress)
+                svc?.setRandomJoystickSettings(swRandom.isChecked && seekJoyRand.progress > 0, seekJoyRand.progress)
                 svc?.setShiftWasdMode(swShift.isChecked)
                 svc?.setMouseSensitivity(1 + seekSens.progress)
                 svc?.setPollingRate(pollHz)
