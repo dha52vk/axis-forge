@@ -838,6 +838,9 @@ class FloatingOverlayService : Service() {
         val count = AppPreferences.getSlotCount(this, targetPackage)
         val target = slot.coerceIn(1, count)
         if (target == activeSlot) return
+        if (editMode) {
+            saveSlotData()
+        }
         activeSlot = target
         AppPreferences.setActiveSlot(this, targetPackage, activeSlot)
         runCatching { ShizukuServiceManager.service?.prepareMappingSwitch() }
@@ -935,6 +938,9 @@ class FloatingOverlayService : Service() {
     // --- Dialogs ---
 
     private fun showMappingListDialog() {
+        if (editMode) {
+            saveSlotData()
+        }
         val host = object : com.dha.axisforge.ui.overlay.OverlayMappingListDialog.Host {
             override val targetPackage: String get() = this@FloatingOverlayService.targetPackage
             override val activeSlot: Int get() = this@FloatingOverlayService.activeSlot
