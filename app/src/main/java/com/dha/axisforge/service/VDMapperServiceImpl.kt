@@ -45,7 +45,7 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
         private const val PTR_JOYSTICK = 1L
         private const val PTR_FPS_AIM = 2L
         private const val PTR_FPS_ONE_SHOT = 500L
-        private const val PTR_KEY_BASE = 100L
+        private const val PTR_KEY_BASE = 1000L
         private const val PTR_AUTO_TAP_BASE = 200L
         private const val PTR_RADIAL_BASE = 300L
         private const val PTR_RELEASE_TAP_BASE = 350L
@@ -132,6 +132,8 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
     private var evMappingTarget = 0
 
     // Key & loop tracking
+    private val autoTapPtrSeq = java.util.concurrent.atomic.AtomicLong(0L)
+    private val radialPtrSeq = java.util.concurrent.atomic.AtomicLong(0L)
     private val activeKeyPointers = ConcurrentHashMap<Long, Pair<Float, Float>>()
     private val autoTapFlags = ConcurrentHashMap<String, AtomicBoolean>()
     private val activeRadials = ConcurrentHashMap<String, RadialState>()
@@ -808,9 +810,12 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
         // Radial skill wheel keys
         profile.radials.firstOrNull { EvdevKeyMapper.normalize(it.key) == key }?.let { r ->
             if (pressed) {
+                activeRadials.remove(key)?.let { prev ->
+                    injector.up(prev.pointerId, prev.curX, prev.curY)
+                }
                 val restoreFps = fpsMode
                 if (fpsMode) fpsAimController.liftAimPointer()
-                val ptrId = PTR_RADIAL_BASE + (activeRadials.size % 10)
+                val ptrId = PTR_RADIAL_BASE + (radialPtrSeq.getAndIncrement() and 0x1FL)
                 val rx = r.x.toFloat()
                 val ry = r.y.toFloat()
                 activeRadials[key] = RadialState(ptrId, SystemClock.uptimeMillis(), r.delay, rx, ry, restoreFps)
@@ -842,15 +847,19 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
                 val flag = AtomicBoolean(true)
                 autoTapFlags.put(key, flag)?.set(false)
                 val intervalMs = (1000L / at.rate.coerceIn(1, 100)).coerceAtLeast(10L)
-                val ptrId = PTR_AUTO_TAP_BASE + (autoTapFlags.size % 16)
+                val ptrId = PTR_AUTO_TAP_BASE + (autoTapPtrSeq.getAndIncrement() and 0x1FL)
                 Thread({
                     while (flag.get() && active) {
                         val tx = if (at.clickAtCursor) mouseX else at.x.toFloat()
                         val ty = if (at.clickAtCursor) mouseY else at.y.toFloat()
                         val (rx, ry) = applyRandomOffset(tx, ty, randomClickEnabled, randomClickRadius)
                         injector.down(ptrId, rx, ry)
-                        Thread.sleep((intervalMs / 2).coerceAtLeast(5L))
-                        injector.up(ptrId, rx, ry)
+                        try {
+                            Thread.sleep((intervalMs / 2).coerceAtLeast(5L))
+                        } finally {
+                            injector.up(ptrId, rx, ry)
+                        }
+                        if (!flag.get() || !active) break
                         Thread.sleep((intervalMs / 2).coerceAtLeast(5L))
                     }
                 }, "VDM-AutoTap-$key").apply { isDaemon = true; start() }
