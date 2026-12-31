@@ -64,7 +64,9 @@ import androidx.core.app.NotificationCompat
 import com.dha.axisforge.engine.EvdevKeyMapper
 import com.dha.axisforge.engine.MacroBlock
 import com.dha.axisforge.model.KeyPositionManager
+import com.dha.axisforge.ui.overlay.OverlayCursorController
 import com.dha.axisforge.ui.overlay.OverlayHudController
+import com.dha.axisforge.ui.overlay.OverlayQuickMenuController
 import com.dha.axisforge.ui.overlay.SwipeLineOverlayView
 import com.dha.axisforge.ui.overlay.ToolIconView
 import com.dha.axisforge.ui.widget.dp
@@ -144,31 +146,17 @@ class FloatingOverlayService : Service() {
     private var colorApplied = false
     private var launchOptionsApplied = false
 
-    private var bubbleView: View? = null
-    private var bubbleParams: WindowManager.LayoutParams? = null
-    private var menuView: View? = null
     private var hudOverlay: FrameLayout? = null
     private var hintsOverlay: FrameLayout? = null
     private var editorOverlay: FrameLayout? = null
     private var editorGuideLayer: SwipeLineOverlayView? = null
     private var macroPickerOverlay: View? = null
-    private var cursorView: FrameLayout? = null
-    private var cursorIcon: ImageView? = null
-    private var cursorParams: WindowManager.LayoutParams? = null
-    private var lastCursorX = -1f
-    private var lastCursorY = -1f
-    private var lastCursorVisible = false
-    private var lastFpsModeActive = false
-    private var cursorChoreoRunning = false
-    private var crosshairView: View? = null
     private var activeDialog: AlertDialog? = null
     private var keyCaptureDialog: AlertDialog? = null
 
     private var editMode = false
     private var hintsVisible = true
     private var overlayHidden = false
-    private var bubbleTucked = false
-    private val bubbleAutoTuckRunnable = Runnable { tuckFloatingBubble() }
     private var lastEditorBgTapMs = 0L
     private var lastEditorBgTapX = 0f
     private var lastEditorBgTapY = 0f
@@ -177,38 +165,71 @@ class FloatingOverlayService : Service() {
     private var editorPaletteCollapsed = true
     private var selectedWidgetTag: String? = null
     private var topWindowSeq = 0L
-    private var cursorWindowSeq = -1L
-    private var cursorElevateScheduled = false
 
-    private val elevateCursorRunnable = Runnable {
-        cursorElevateScheduled = false
-        ensureCursorOnTop()
+    private val quickMenuController by lazy {
+        OverlayQuickMenuController(this, windowManager, mainHandler, palette, object : OverlayQuickMenuController.Host {
+            override val targetPackage: String get() = this@FloatingOverlayService.targetPackage
+            override val activeSlot: Int get() = this@FloatingOverlayService.activeSlot
+            override val screenWidth: Int get() = this@FloatingOverlayService.screenWidth
+            override val screenHeight: Int get() = this@FloatingOverlayService.screenHeight
+            override val inGame: Boolean get() = this@FloatingOverlayService.inGame
+            override val isEditMode: Boolean get() = this@FloatingOverlayService.editMode
+            override val isOverlayHidden: Boolean get() = this@FloatingOverlayService.overlayHidden
+            override val isHintsVisible: Boolean get() = this@FloatingOverlayService.hintsVisible
+            override fun baseOverlayParams(
+                width: Int,
+                height: Int,
+                notFocusable: Boolean,
+                notTouchable: Boolean
+            ): WindowManager.LayoutParams =
+                this@FloatingOverlayService.baseOverlayParams(width, height, notFocusable, notTouchable)
+            override fun addViewSafe(view: View, params: WindowManager.LayoutParams) =
+                this@FloatingOverlayService.addViewSafe(view, params)
+            override fun removeViewSafe(view: View?) = this@FloatingOverlayService.removeViewSafe(view)
+            override fun onEditClicked() = toggleEditMode(true)
+            override fun onSettingsClicked() = showEngineSettingsDialog()
+            override fun onCrosshairClicked() = showCrosshairDialog()
+            override fun onMappingsClicked() = showMappingListDialog()
+            override fun onToggleHintsClicked() {
+                hintsVisible = !hintsVisible
+                AppPreferences.setHintsVisible(this@FloatingOverlayService, targetPackage, hintsVisible)
+                if (hintsVisible && AppPreferences.getOverlayOpacity(this@FloatingOverlayService, targetPackage) <= 0) {
+                    AppPreferences.setOverlayOpacity(this@FloatingOverlayService, targetPackage, 50)
+                }
+                updateHintsOverlay()
+                showOverlayToast(getString(if (hintsVisible) R.string.overlay_hints_on else R.string.overlay_hints_off))
+            }
+            override fun onHideOverlayClicked() {
+                overlayHidden = true
+                AppPreferences.setFloatingBubbleHidden(this@FloatingOverlayService, targetPackage, true)
+                applyOverlayVisibility()
+                showOverlayToast(getString(R.string.overlay_hidden_toast))
+            }
+            override fun onExitClicked() = stopSelf()
+        })
     }
 
-    private val cursorFrameCallback = object : Choreographer.FrameCallback {
-        override fun doFrame(frameTimeNanos: Long) {
-            if (!cursorChoreoRunning) return
-            if (inGame) {
-                val svc = ShizukuServiceManager.service
-                if (svc != null && svc.isActive) {
-                    runCatching {
-                        val vmPacked = svc.takeVirtualMouseStatePacked()
-                        val fpsMode = (vmPacked and 1L) != 0L
-                        val y = ((vmPacked ushr 1) and 0x7fffffffL).toInt()
-                        val x = ((vmPacked ushr 32) and 0x7fffffffL).toInt()
-                        val cursorShouldShow = !fpsMode || menuView != null || editMode
-                        updateCursorPosition(x, y, cursorShouldShow)
-                        if (lastFpsModeActive != fpsMode) {
-                            lastFpsModeActive = fpsMode
-                            updateCrosshairVisibility()
-                        }
-                    }
-                }
-            }
-            if (cursorChoreoRunning) {
-                Choreographer.getInstance().postFrameCallback(this)
-            }
-        }
+    private val cursorController by lazy {
+        OverlayCursorController(this, windowManager, mainHandler, object : OverlayCursorController.Host {
+            override val targetPackage: String get() = this@FloatingOverlayService.targetPackage
+            override val inGame: Boolean get() = this@FloatingOverlayService.inGame
+            override val isMenuOpen: Boolean get() = quickMenuController.isMenuOpen
+            override val isEditMode: Boolean get() = this@FloatingOverlayService.editMode
+            override val topWindowSeq: Long get() = this@FloatingOverlayService.topWindowSeq
+            override fun bumpTopWindowSeq(): Long = ++this@FloatingOverlayService.topWindowSeq
+            override fun ensureHudOverlay(): FrameLayout? = this@FloatingOverlayService.ensureHudOverlay()
+            override fun getHudOverlay(): FrameLayout? = hudOverlay
+            override fun baseOverlayParams(
+                width: Int,
+                height: Int,
+                notFocusable: Boolean,
+                notTouchable: Boolean
+            ): WindowManager.LayoutParams =
+                this@FloatingOverlayService.baseOverlayParams(width, height, notFocusable, notTouchable)
+            override fun addViewSafe(view: View, params: WindowManager.LayoutParams) =
+                this@FloatingOverlayService.addViewSafe(view, params)
+            override fun removeViewSafe(view: View?) = this@FloatingOverlayService.removeViewSafe(view)
+        })
     }
 
     private val positions = mutableListOf<KeyPositionManager.KeyPosition>()
@@ -326,7 +347,7 @@ class FloatingOverlayService : Service() {
                             switchSlot(if (target > 0) target else nextSlot())
                         }
                         val touchBlocked = (ctrlPacked and 8L) != 0L
-                        hudController.updateTouchWarning(touchBlocked, editMode || menuView != null)
+                        hudController.updateTouchWarning(touchBlocked, editMode || quickMenuController.isMenuOpen)
                     }
                 }
             }
@@ -435,16 +456,9 @@ class FloatingOverlayService : Service() {
         return START_STICKY
     }
 
-    private fun startCursorChoreographer() {
-        if (cursorChoreoRunning) return
-        cursorChoreoRunning = true
-        Choreographer.getInstance().postFrameCallback(cursorFrameCallback)
-    }
+    private fun startCursorChoreographer() = cursorController.startChoreographer()
 
-    private fun stopCursorChoreographer() {
-        cursorChoreoRunning = false
-        runCatching { Choreographer.getInstance().removeFrameCallback(cursorFrameCallback) }
-    }
+    private fun stopCursorChoreographer() = cursorController.stopChoreographer()
 
     override fun onDestroy() {
         ShizukuServiceManager.removeConnectionListener(shizukuConnListener)
@@ -531,21 +545,7 @@ class FloatingOverlayService : Service() {
     }
 
     private fun onScreenSizeChanged() {
-        val bp = bubbleParams
-        val bv = bubbleView
-        if (bp != null && bv != null) {
-            val sz = bp.width.coerceAtLeast(dp(44))
-            val maxX = (screenWidth - sz).coerceAtLeast(0)
-            val maxY = (screenHeight - sz).coerceAtLeast(0)
-            val rx = AppPreferences.getBubblePosXRatio(this, targetPackage)
-            val ry = AppPreferences.getBubblePosYRatio(this, targetPackage)
-            bp.x = if (rx >= 0f) (rx * maxX).toInt().coerceIn(0, maxX) else bp.x.coerceIn(0, maxX)
-            bp.y = if (ry >= 0f) (ry * maxY).toInt().coerceIn(0, maxY) else bp.y.coerceIn(0, maxY)
-            bubbleTucked = false
-            bv.alpha = AppPreferences.getFloatIconOpacity(this) / 100f
-            runCatching { windowManager.updateViewLayout(bv, bp) }
-            scheduleBubbleAutoTuck()
-        }
+        quickMenuController.onScreenSizeChanged()
         runCatching { ShizukuServiceManager.service?.updateScreenSize(screenWidth, screenHeight) }
         pushProfileToEngine()
         if (inGame) {
@@ -646,25 +646,15 @@ class FloatingOverlayService : Service() {
     }
 
     private fun removeAllOverlayViews() {
-        removeViewSafe(bubbleView); bubbleView = null; bubbleParams = null
-        removeViewSafe(menuView); menuView = null
+        quickMenuController.clearOverlays()
         removeViewSafe(hudOverlay); hudOverlay = null
         hintsOverlay = null
         removeViewSafe(editorOverlay); editorOverlay = null
         editorGuideLayer = null
         removeViewSafe(macroPickerOverlay); macroPickerOverlay = null
-        removeViewSafe(cursorView); cursorView = null; cursorIcon = null; cursorParams = null
-        lastCursorX = -1f
-        lastCursorY = -1f
-        lastCursorVisible = false
-        crosshairView = null
+        cursorController.clearOverlays()
         hudController.clearOverlays()
         topWindowSeq = 0L
-        cursorWindowSeq = -1L
-        cursorElevateScheduled = false
-        mainHandler.removeCallbacks(elevateCursorRunnable)
-        mainHandler.removeCallbacks(bubbleAutoTuckRunnable)
-        bubbleTucked = false
     }
 
     private fun dismissKeyCaptureDialog() {
@@ -795,116 +785,9 @@ class FloatingOverlayService : Service() {
     // --- Floating Bubble & Quick Menu ---
 
     @SuppressLint("ClickableViewAccessibility")
-    private fun setupFloatingBubble() {
-        removeViewSafe(bubbleView)
-        if (!inGame) {
-            bubbleView = null
-            bubbleParams = null
-            return
-        }
-        val size = dp(AppPreferences.getFloatIconSizeDp(this))
-        val maxX = (screenWidth - size).coerceAtLeast(0)
-        val maxY = (screenHeight - size).coerceAtLeast(0)
-        val savedXRatio = AppPreferences.getBubblePosXRatio(this, targetPackage)
-        val savedYRatio = AppPreferences.getBubblePosYRatio(this, targetPackage)
-        val params = baseOverlayParams(size, size, notFocusable = true).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = if (savedXRatio >= 0f) (savedXRatio * maxX).toInt().coerceIn(0, maxX) else dp(16).coerceIn(0, maxX)
-            y = if (savedYRatio >= 0f) (savedYRatio * maxY).toInt().coerceIn(0, maxY) else (screenHeight / 3).coerceIn(0, maxY)
-            title = "AF-Logo"
-        }
-        val baseAlpha = AppPreferences.getFloatIconOpacity(this) / 100f
-        val customIconPath = AppPreferences.getFloatIconPath(this)
-        val customBmp = customIconPath?.takeIf { java.io.File(it).exists() }?.let {
-            runCatching { BitmapFactory.decodeFile(it) }.getOrNull()
-        }
-        val bubble = ImageView(this).apply {
-            if (customBmp != null) {
-                setImageBitmap(customBmp)
-            } else {
-                setImageResource(R.mipmap.app_icon_nobg)
-            }
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            contentDescription = getString(R.string.menu_title)
-            elevation = dp(6).toFloat()
-            alpha = baseAlpha
-            setBackgroundColor(Color.TRANSPARENT)
-        }
-        var initX = 0; var initY = 0; var downX = 0f; var downY = 0f; var moved = false
-        bubble.setOnTouchListener { _, ev ->
-            when (ev.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    untuckFloatingBubble(reschedule = false)
-                    initX = params.x; initY = params.y
-                    downX = ev.rawX; downY = ev.rawY
-                    moved = false
-                    true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val dx = (ev.rawX - downX).toInt()
-                    val dy = (ev.rawY - downY).toInt()
-                    if (abs(dx) > dp(6) || abs(dy) > dp(6)) moved = true
-                    params.x = (initX + dx).coerceIn(0, (screenWidth - size).coerceAtLeast(0))
-                    params.y = (initY + dy).coerceIn(0, (screenHeight - size).coerceAtLeast(0))
-                    runCatching { windowManager.updateViewLayout(bubble, params) }
-                    true
-                }
-                MotionEvent.ACTION_UP -> {
-                    if (!moved) {
-                        toggleMenu()
-                    } else {
-                        val curMaxX = (screenWidth - size).coerceAtLeast(1)
-                        val curMaxY = (screenHeight - size).coerceAtLeast(1)
-                        AppPreferences.setBubblePosXRatio(this@FloatingOverlayService, targetPackage, params.x.toFloat() / curMaxX)
-                        AppPreferences.setBubblePosYRatio(this@FloatingOverlayService, targetPackage, params.y.toFloat() / curMaxY)
-                        scheduleBubbleAutoTuck()
-                    }
-                    true
-                }
-                else -> false
-            }
-        }
-        bubbleParams = params
-        bubbleView = bubble
-        bubbleTucked = false
-        addViewSafe(bubble, params)
-        scheduleBubbleAutoTuck()
-    }
+    private fun setupFloatingBubble() = quickMenuController.setupFloatingBubble()
 
-    private fun scheduleBubbleAutoTuck() {
-        mainHandler.removeCallbacks(bubbleAutoTuckRunnable)
-        if (inGame && !overlayHidden && !editMode && menuView == null && bubbleView != null) {
-            mainHandler.postDelayed(bubbleAutoTuckRunnable, BUBBLE_AUTO_TUCK_MS)
-        }
-    }
-
-    private fun tuckFloatingBubble() {
-        if (!inGame || overlayHidden || editMode || menuView != null) return
-        val bv = bubbleView ?: return
-        val bp = bubbleParams ?: return
-        val size = bp.width.coerceAtLeast(dp(44))
-        val snapLeft = (bp.x + size / 2) < (screenWidth / 2)
-        bp.x = if (snapLeft) -(size / 2) else (screenWidth - size / 2)
-        val baseAlpha = AppPreferences.getFloatIconOpacity(this) / 100f
-        bubbleTucked = true
-        bv.alpha = (baseAlpha * 0.55f).coerceAtLeast(0.15f)
-        runCatching { windowManager.updateViewLayout(bv, bp) }
-    }
-
-    private fun untuckFloatingBubble(reschedule: Boolean = true) {
-        mainHandler.removeCallbacks(bubbleAutoTuckRunnable)
-        val bv = bubbleView
-        val bp = bubbleParams
-        if (bubbleTucked && bv != null && bp != null) {
-            val size = bp.width.coerceAtLeast(dp(44))
-            val maxX = (screenWidth - size).coerceAtLeast(0)
-            bp.x = bp.x.coerceIn(0, maxX)
-            bubbleTucked = false
-            bv.alpha = AppPreferences.getFloatIconOpacity(this) / 100f
-            runCatching { windowManager.updateViewLayout(bv, bp) }
-        }
-        if (reschedule) scheduleBubbleAutoTuck()
-    }
+    private fun scheduleBubbleAutoTuck() = quickMenuController.scheduleBubbleAutoTuck()
 
     private fun makeCardBg(
         fillColor: Int,
@@ -941,175 +824,7 @@ class FloatingOverlayService : Service() {
         inputTypeFlags: Int = InputType.TYPE_CLASS_TEXT
     ): EditText = palette.makeStyledInput(ctx, value, hintText, inputTypeFlags)
 
-    private fun toggleMenu() {
-        if (menuView != null) {
-            removeViewSafe(menuView)
-            menuView = null
-            scheduleBubbleAutoTuck()
-            return
-        }
-        if (!inGame) return
-        untuckFloatingBubble(reschedule = false)
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = makeCardBg(BG_SURFACE, 0, STROKE_SUBTLE, 1)
-            elevation = 0f
-            setPadding(dp(16), dp(12), dp(16), dp(12))
-        }
-
-        // Header row: active slot + AxisForge subtitle | Close button
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(12) }
-        }
-        val titleCol = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        titleCol.addView(TextView(this).apply {
-            text = AppPreferences.getSlotName(this@FloatingOverlayService, targetPackage, activeSlot)
-            setTextColor(TEXT_PRIMARY)
-            textSize = 15f
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-        })
-        titleCol.addView(TextView(this).apply {
-            text = "AxisForge"
-            setTextColor(TEXT_MUTED)
-            textSize = 11f
-        })
-        val closeBtn = ImageView(this).apply {
-            setImageResource(R.drawable.ic_af_close)
-            setColorFilter(TEXT_MUTED)
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-            contentDescription = getString(R.string.cancel)
-            background = null
-            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
-            setOnClickListener { toggleMenu() }
-        }
-        header.addView(titleCol)
-        header.addView(closeBtn)
-        panel.addView(header)
-        panel.addView(
-            View(this).apply {
-                setBackgroundColor(STROKE_SUBTLE)
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    dp(1)
-                ).apply { bottomMargin = dp(12) }
-            }
-        )
-
-        // Primary action: full-width Edit button
-        val editBtn = makePillButton(this, getString(R.string.btn_edit), ACCENT_PRIMARY, heightDp = 40, radiusDp = 0) {
-            toggleMenu()
-            toggleEditMode(true)
-        }.apply {
-            setTextColor(ACCENT_INK)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(40)
-            ).apply { bottomMargin = dp(8) }
-        }
-        panel.addView(editBtn)
-
-        // 2-column grid for secondary & destructive actions
-        val grid = GridLayout(this).apply {
-            columnCount = 2
-            useDefaultMargins = false
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-        }
-        val gap = dp(8)
-        fun addGridBtn(label: String, row: Int, col: Int, bg: Int = BG_ELEVATED, stroke: Int = STROKE_SUBTLE, onClick: () -> Unit) {
-            val btn = makePillButton(this, label, bg, heightDp = 40, radiusDp = 0, strokeColor = stroke, onClick = onClick).apply {
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-                setPadding(dp(8), 0, dp(8), 0)
-            }
-            val lp = GridLayout.LayoutParams(
-                GridLayout.spec(row),
-                GridLayout.spec(col, 1f)
-            ).apply {
-                width = 0
-                height = dp(40)
-                setMargins(if (col == 0) 0 else gap / 2, if (row == 0) 0 else gap, if (col == 1) 0 else gap / 2, 0)
-            }
-            btn.layoutParams = lp
-            grid.addView(btn)
-        }
-
-        addGridBtn(getString(R.string.btn_setting), 0, 0) { toggleMenu(); showEngineSettingsDialog() }
-        addGridBtn(getString(R.string.btn_crosshair), 0, 1) { toggleMenu(); showCrosshairDialog() }
-        addGridBtn(getString(R.string.menu_switch_mapping), 1, 0) {
-            toggleMenu()
-            showMappingListDialog()
-        }
-        addGridBtn(
-            getString(if (hintsVisible) R.string.overlay_hints_on else R.string.overlay_hints_off),
-            1, 1,
-            bg = if (hintsVisible) 0x26D9923B.toInt() else BG_ELEVATED,
-            stroke = if (hintsVisible) ACCENT_FORGE else STROKE_SUBTLE
-        ) {
-            toggleMenu()
-            hintsVisible = !hintsVisible
-            AppPreferences.setHintsVisible(this@FloatingOverlayService, targetPackage, hintsVisible)
-            if (hintsVisible && AppPreferences.getOverlayOpacity(this@FloatingOverlayService, targetPackage) <= 0) {
-                AppPreferences.setOverlayOpacity(this@FloatingOverlayService, targetPackage, 50)
-            }
-            updateHintsOverlay()
-            showOverlayToast(getString(if (hintsVisible) R.string.overlay_hints_on else R.string.overlay_hints_off))
-        }
-        addGridBtn(getString(R.string.overlay_hide_button), 2, 0, bg = BG_SECONDARY) {
-            toggleMenu()
-            overlayHidden = true
-            AppPreferences.setFloatingBubbleHidden(this@FloatingOverlayService, targetPackage, true)
-            applyOverlayVisibility()
-            showOverlayToast(getString(R.string.overlay_hidden_toast))
-        }
-        val exitBtn = makePillButton(
-            this,
-            getString(R.string.exit_app),
-            bgColor = 0x1FD95C48.toInt(),
-            heightDp = 40,
-            radiusDp = 0,
-            strokeColor = ACCENT_DANGER
-        ) { stopSelf() }.apply {
-            setTextColor(ACCENT_DANGER)
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            setPadding(dp(8), 0, dp(8), 0)
-            layoutParams = GridLayout.LayoutParams(
-                GridLayout.spec(2),
-                GridLayout.spec(1, 1f)
-            ).apply {
-                width = 0
-                height = dp(40)
-                setMargins(gap / 2, gap, 0, 0)
-            }
-        }
-        grid.addView(exitBtn)
-        panel.addView(grid)
-
-        val menuW = dp(272).coerceAtMost((screenWidth - dp(32)).coerceAtLeast(dp(220)))
-        val params = baseOverlayParams(
-            menuW,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            notFocusable = true
-        ).apply {
-            gravity = Gravity.CENTER
-            title = "AF-Menu"
-        }
-        menuView = panel
-        addViewSafe(panel, params)
-    }
+    private fun toggleMenu() = quickMenuController.toggleMenu()
 
     // --- Hints Overlay (separate window from Editor) ---
 
@@ -1216,7 +931,7 @@ class FloatingOverlayService : Service() {
                 loadSlotData()
             }
             if (inGame) {
-                bubbleView?.visibility = if (overlayHidden) View.GONE else View.VISIBLE
+                quickMenuController.bubbleView?.visibility = if (overlayHidden) View.GONE else View.VISIBLE
                 scheduleBubbleAutoTuck()
                 updateHintsOverlay()
                 restoreKeyboardMapping()
@@ -1233,12 +948,12 @@ class FloatingOverlayService : Service() {
         editorPaletteY = -1
         editorPaletteCollapsed = true
         updateDisplayMetrics()
-        removeViewSafe(menuView); menuView = null
+        quickMenuController.dismissMenu()
         removeViewSafe(hintsOverlay); hintsOverlay = null
         removeViewSafe(editorOverlay); editorOverlay = null
         editorGuideLayer = null
         removeViewSafe(macroPickerOverlay); macroPickerOverlay = null
-        bubbleView?.visibility = View.GONE
+        quickMenuController.bubbleView?.visibility = View.GONE
 
         val root = FrameLayout(this).apply {
             setBackgroundColor(0x55000000)
@@ -1255,7 +970,7 @@ class FloatingOverlayService : Service() {
         }
         addViewSafe(root, params)
         rebuildEditorViews()
-        cursorIcon?.visibility = if (!overlayHidden) View.VISIBLE else View.GONE
+        cursorController.setIconVisibility(!overlayHidden)
         mainHandler.post { ensureCursorOnTop(force = true) }
     }
 
@@ -2401,116 +2116,11 @@ class FloatingOverlayService : Service() {
 
     // --- Auxiliary Overlays ---
 
-    private fun setupCursorOverlay() {
-        removeViewSafe(cursorView)
-        if (!inGame) {
-            cursorView = null
-            cursorIcon = null
-            cursorParams = null
-            return
-        }
-        val sz = AppPreferences.getCursorSizePx(this)
-        val customPath = AppPreferences.getSelectedCursorPath(this)
-        val skinIdx = AppPreferences.getSelectedCursorSkin(this)
-        val iv = ImageView(this).apply {
-            visibility = if (lastCursorVisible) View.VISIBLE else View.GONE
-            val customBmp = customPath?.takeIf { File(it).exists() }?.let { runCatching { BitmapFactory.decodeFile(it) }.getOrNull() }
-            if (customBmp != null) {
-                setImageBitmap(customBmp)
-            } else {
-                setImageResource(
-                    when (skinIdx) {
-                        1 -> R.drawable.ic_cursor_amber_dart
-                        2 -> R.drawable.ic_cursor_reticle
-                        3 -> R.drawable.ic_cursor_inverted
-                        else -> R.drawable.cursor_default
-                    }
-                )
-            }
-        }
-        val container = FrameLayout(this).apply {
-            isClickable = false
-            isFocusable = false
-            setLayerType(View.LAYER_TYPE_HARDWARE, null)
-            addView(iv, FrameLayout.LayoutParams(sz, sz, Gravity.TOP or Gravity.START))
-        }
-        val params = baseOverlayParams(
-            sz,
-            sz,
-            notFocusable = true,
-            notTouchable = true
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = if (lastCursorX >= 0f) (lastCursorX.toInt() + 1).coerceAtLeast(0) else 0
-            y = if (lastCursorY >= 0f) (lastCursorY.toInt() + 1).coerceAtLeast(0) else 0
-            alpha = 1.0f
-            title = "AF-Cursor"
-        }
-        cursorView = container
-        cursorIcon = iv
-        cursorParams = params
-        addViewSafe(container, params)
-    }
+    private fun setupCursorOverlay() = cursorController.setupCursorOverlay()
 
-    private fun updateCursorPosition(x: Int, y: Int, visible: Boolean) {
-        val iv = cursorIcon ?: return
-        if (lastCursorVisible != visible) {
-            lastCursorVisible = visible
-            val vis = if (visible) View.VISIBLE else View.GONE
-            iv.visibility = vis
-            cursorView?.visibility = vis
-        }
-        if (visible) {
-            val fx = x.toFloat()
-            val fy = y.toFloat()
-            if (lastCursorX != fx || lastCursorY != fy) {
-                lastCursorX = fx
-                lastCursorY = fy
-                cursorParams?.let { cp ->
-                    cp.x = (x + 1).coerceAtLeast(0)
-                    cp.y = (y + 1).coerceAtLeast(0)
-                    cursorView?.let { cv -> runCatching { windowManager.updateViewLayout(cv, cp) } }
-                }
-            }
-        }
-    }
+    private fun updateCrosshairVisibility() = cursorController.updateCrosshairVisibility()
 
-    private fun updateCrosshairVisibility() {
-        val cv = crosshairView ?: return
-        val fpsOnly = AppPreferences.getFpsOnlyCrosshair(this, targetPackage)
-        cv.visibility = if (inGame && (!fpsOnly || lastFpsModeActive)) View.VISIBLE else View.GONE
-    }
-
-    private fun setupCrosshairOverlay() {
-        crosshairView?.let { hudOverlay?.removeView(it) }
-        if (!inGame) {
-            crosshairView = null
-            return
-        }
-        val cfg = AppPreferences.loadCrosshair(this, targetPackage)
-        if (!cfg.isAnyEnabled) {
-            crosshairView = null
-            return
-        }
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        val density = resources.displayMetrics.density
-        val v = object : View(this) {
-            override fun onDraw(canvas: Canvas) {
-                val cx = if (cfg.customPosition) width * cfg.posX else width / 2f
-                val cy = if (cfg.customPosition) height * cfg.posY else height / 2f
-                OverlayKeyView.drawCrosshair(canvas, cx, cy, cfg, density, paint)
-            }
-        }
-        crosshairView = v
-        ensureHudOverlay()?.addView(
-            v,
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
-            )
-        )
-        updateCrosshairVisibility()
-    }
+    private fun setupCrosshairOverlay() = cursorController.setupCrosshairOverlay()
 
     private fun setSystemPointerLocation(enabled: Boolean) {
         val value = if (enabled) 1 else 0
@@ -2526,19 +2136,11 @@ class FloatingOverlayService : Service() {
     private fun showOverlayToast(message: String) = hudController.showOverlayToast(message)
 
     private fun applyOverlayVisibility() {
-        val bubbleVis = if (!inGame || overlayHidden) View.GONE else View.VISIBLE
-        if (!editMode) bubbleView?.visibility = bubbleVis
-        if (inGame && !overlayHidden && !editMode) {
-            scheduleBubbleAutoTuck()
-        } else {
-            mainHandler.removeCallbacks(bubbleAutoTuckRunnable)
-        }
+        quickMenuController.applyVisibility()
         updateCrosshairVisibility()
         hudController.onInGameVisibilityChanged(inGame)
         if (!inGame) {
-            lastCursorVisible = false
-            cursorIcon?.visibility = View.GONE
-            cursorView?.visibility = View.GONE
+            cursorController.hideCursorImmediate()
         }
         updateHintsOverlay()
     }
@@ -2572,35 +2174,15 @@ class FloatingOverlayService : Service() {
         }
     }
 
-    private fun scheduleCursorElevate() {
-        if (cursorElevateScheduled || cursorView == null || cursorParams == null) return
-        if (cursorWindowSeq >= topWindowSeq) return
-        cursorElevateScheduled = true
-        mainHandler.post(elevateCursorRunnable)
-    }
+    private fun scheduleCursorElevate() = cursorController.scheduleCursorElevate()
 
-    private fun ensureCursorOnTop(force: Boolean = false) {
-        val container = cursorView ?: return
-        val params = cursorParams ?: return
-        if (!inGame) return
-        if (!force && cursorWindowSeq >= topWindowSeq) return
-        if (force) topWindowSeq++
-        if (container.parent != null) {
-            runCatching { windowManager.removeView(container) }
-        }
-        runCatching {
-            windowManager.addView(container, params)
-            cursorWindowSeq = topWindowSeq
-        }.onFailure {
-            Log.e(TAG, "ensureCursorOnTop failed: ${it.message}")
-        }
-    }
+    private fun ensureCursorOnTop(force: Boolean = false) = cursorController.ensureCursorOnTop(force)
 
     private fun addViewSafe(view: View, params: WindowManager.LayoutParams) {
         runCatching {
             windowManager.addView(view, params)
-            if (view === cursorView) {
-                cursorWindowSeq = topWindowSeq
+            if (view === cursorController.cursorView) {
+                cursorController.cursorWindowSeq = topWindowSeq
             } else {
                 topWindowSeq++
                 scheduleCursorElevate()
