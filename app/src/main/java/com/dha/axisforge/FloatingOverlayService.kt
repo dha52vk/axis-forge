@@ -2316,289 +2316,46 @@ class FloatingOverlayService : Service() {
     // --- Dialogs ---
 
     private fun showMappingListDialog() {
-        val ctx = dialogContext()
-        val loc = localizedContext()
-        val mediumType = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-
-        val root = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            background = makeCardBg(BG_SURFACE, 0, STROKE_SUBTLE, 1)
-            setPadding(dp(16), dp(16), dp(16), dp(16))
-        }
-        val dlg = AlertDialog.Builder(ctx).setView(root).create()
-        dlg.window?.setBackgroundDrawableResource(android.R.color.transparent)
-
-        // Borderless typographic header with bottom hairline
-        val header = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, dp(8))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(44)
+        val host = object : com.dha.axisforge.ui.overlay.OverlayMappingListDialog.Host {
+            override val targetPackage: String get() = this@FloatingOverlayService.targetPackage
+            override val activeSlot: Int get() = this@FloatingOverlayService.activeSlot
+            override fun showManagedDialog(dlg: AlertDialog) = this@FloatingOverlayService.showManagedDialog(dlg)
+            override fun dismissActiveDialog() = this@FloatingOverlayService.dismissActiveDialog()
+            override fun showKeyCaptureDialog(
+                title: String,
+                allowLeftClick: Boolean,
+                onClear: (() -> Unit)?,
+                onCaptured: (String) -> Unit
+            ) = this@FloatingOverlayService.showKeyCaptureDialog(
+                title = title,
+                allowLeftClick = allowLeftClick,
+                onClear = onClear,
+                onCaptured = onCaptured
             )
-        }
-        header.addView(TextView(ctx).apply {
-            text = loc.getString(R.string.menu_switch_mapping)
-            setTextColor(TEXT_PRIMARY)
-            textSize = 16f
-            typeface = mediumType
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        header.addView(ImageView(ctx).apply {
-            setImageResource(R.drawable.ic_af_close)
-            setColorFilter(TEXT_MUTED)
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-            contentDescription = loc.getString(R.string.close)
-            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
-            setOnClickListener { dlg.dismiss() }
-        })
-        root.addView(header)
-        root.addView(
-            View(ctx).apply {
-                setBackgroundColor(STROKE_SUBTLE)
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    dp(1)
-                ).apply { bottomMargin = dp(12) }
+            override fun switchSlot(slot: Int) = this@FloatingOverlayService.switchSlot(slot)
+            override fun pushProfileToEngine() = this@FloatingOverlayService.pushProfileToEngine()
+            override fun onActiveSlotRenamed() {
+                this@FloatingOverlayService.pushProfileToEngine()
+                setupHudStatusOverlay()
             }
-        )
-
-        val scroll = ScrollView(ctx).apply { isVerticalScrollBarEnabled = false }
-        val layout = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        val count = AppPreferences.getSlotCount(this, targetPackage)
-        for (slot in 1..count) {
-            val slotName = AppPreferences.getSlotName(this, targetPackage, slot)
-            val isActive = (slot == activeSlot)
-            val row = LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dp(8) }
-            }
-            val selectBtn = makePillButton(
-                ctx,
-                "$slot. $slotName",
-                if (isActive) 0x26D9923B.toInt() else BG_ELEVATED,
-                heightDp = 44,
-                radiusDp = 0,
-                strokeColor = if (isActive) ACCENT_FORGE else STROKE_SUBTLE
-            ) {
-                dismissActiveDialog()
-                switchSlot(slot)
-            }.apply {
-                gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                setTextColor(if (isActive) TEXT_PRIMARY else TEXT_MUTED)
-                layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
-            }
-            row.addView(selectBtn)
-            val slotHotkey = AppPreferences.getSlotSwitchKey(this, targetPackage, slot)
-            val hasHotkey = slotHotkey.isNotEmpty()
-            val hotkeyBtn = TextView(ctx).apply {
-                text = if (hasHotkey) {
-                    EvdevKeyMapper.toShortLabel(slotHotkey)
-                } else {
-                    loc.getString(R.string.mapping_hotkey_unset)
-                }
-                textSize = 12f
-                typeface = Typeface.MONOSPACE
-                fontFeatureSettings = "tnum"
-                gravity = Gravity.CENTER
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-                setTextColor(if (hasHotkey) ACCENT_PRIMARY else TEXT_MUTED)
-                background = makeCardBg(BG_ELEVATED, 0, STROKE_SUBTLE, 1)
-                setPadding(dp(8), 0, dp(8), 0)
-                minWidth = dp(56)
-                contentDescription = loc.getString(R.string.mapping_hotkey_title, slotName)
-                isClickable = true
-                isFocusable = true
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    dp(44)
-                ).apply {
-                    leftMargin = dp(8)
-                }
-                setOnClickListener {
-                    val onClearAction: (() -> Unit)? = if (hasHotkey) {
-                        {
-                            AppPreferences.setSlotSwitchKey(this@FloatingOverlayService, targetPackage, slot, "")
-                            pushProfileToEngine()
-                            showOverlayToast(loc.getString(R.string.mapping_hotkey_cleared, slotName))
-                            showMappingListDialog()
-                        }
-                    } else null
-                    showKeyCaptureDialog(
-                        title = loc.getString(R.string.mapping_hotkey_title, slotName),
-                        allowLeftClick = false,
-                        onClear = onClearAction
-                    ) { newKey ->
-                        AppPreferences.setSlotSwitchKey(this@FloatingOverlayService, targetPackage, slot, newKey)
-                        pushProfileToEngine()
-                        showMappingListDialog()
-                    }
-                }
-                setOnLongClickListener {
-                    if (hasHotkey) {
-                        AppPreferences.setSlotSwitchKey(this@FloatingOverlayService, targetPackage, slot, "")
-                        pushProfileToEngine()
-                        showOverlayToast(loc.getString(R.string.mapping_hotkey_cleared, slotName))
-                        showMappingListDialog()
-                    }
-                    true
-                }
-            }
-            row.addView(hotkeyBtn)
-            val renameBtn = ImageView(ctx).apply {
-                setImageResource(R.drawable.ic_af_edit)
-                setColorFilter(TEXT_MUTED)
-                setPadding(dp(12), dp(12), dp(12), dp(12))
-                background = makeCardBg(BG_ELEVATED, 0, STROKE_SUBTLE, 1)
-                contentDescription = loc.getString(R.string.mapping_rename)
-                layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply {
-                    leftMargin = dp(8)
-                }
-                setOnClickListener {
-                    val input = makeStyledInput(ctx, slotName, loc.getString(R.string.mapping_name_hint)).apply {
-                        maxLines = 1
-                        isSingleLine = true
-                    }
-                    val container = LinearLayout(ctx).apply {
-                        orientation = LinearLayout.VERTICAL
-                        setPadding(dp(16), dp(12), dp(16), dp(4))
-                        addView(input)
-                    }
-                    val renameDlg = AlertDialog.Builder(ctx)
-                        .setTitle(loc.getString(R.string.mapping_rename))
-                        .setView(container)
-                        .setPositiveButton(loc.getString(R.string.save)) { _, _ ->
-                            val newName = input.text.toString().trim()
-                            if (newName.isNotEmpty()) {
-                                AppPreferences.setSlotName(this@FloatingOverlayService, targetPackage, slot, newName)
-                                if (slot == activeSlot) {
-                                    pushProfileToEngine()
-                                    setupHudStatusOverlay()
-                                }
-                                showOverlayToast(loc.getString(R.string.mapping_renamed, newName))
-                            }
-                            showMappingListDialog()
-                        }
-                        .setNegativeButton(loc.getString(R.string.cancel)) { _, _ ->
-                            showMappingListDialog()
-                        }
-                        .create()
-                    showManagedDialog(renameDlg)
-                }
-            }
-            row.addView(renameBtn)
-            if (count > 1) {
-                val deleteBtn = ImageView(ctx).apply {
-                    setImageResource(R.drawable.ic_af_trash)
-                    setColorFilter(ACCENT_DANGER)
-                    setPadding(dp(12), dp(12), dp(12), dp(12))
-                    background = makeCardBg(0x1FD95C48.toInt(), 0, 0x4DD95C48.toInt(), 1)
-                    contentDescription = loc.getString(R.string.remove)
-                    layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply {
-                        leftMargin = dp(8)
-                    }
-                    setOnClickListener {
-                        val confirmDlg = AlertDialog.Builder(ctx)
-                            .setTitle(loc.getString(R.string.remove))
-                            .setMessage(loc.getString(R.string.mapping_delete_confirm, slotName))
-                            .setPositiveButton(loc.getString(R.string.remove)) { _, _ ->
-                                AppPreferences.deleteSlot(this@FloatingOverlayService, targetPackage, slot)
-                                activeSlot = AppPreferences.getActiveSlot(this@FloatingOverlayService, targetPackage)
-                                loadSlotData()
-                                pushProfileToEngine()
-                                if (editMode) {
-                                    selectedWidgetTag = null
-                                    rebuildEditorViews()
-                                } else {
-                                    updateHintsOverlay()
-                                }
-                                setupHudStatusOverlay()
-                                showOverlayToast(loc.getString(R.string.mapping_deleted, slotName))
-                                showMappingListDialog()
-                            }
-                            .setNegativeButton(loc.getString(R.string.cancel)) { _, _ ->
-                                showMappingListDialog()
-                            }
-                            .create()
-                        showManagedDialog(confirmDlg)
-                    }
-                }
-                row.addView(deleteBtn)
-            }
-            layout.addView(row)
-        }
-        if (count < AppPreferences.MAX_MAPPING_SLOTS) {
-            layout.addView(
-                View(ctx).apply {
-                    setBackgroundColor(STROKE_SUBTLE)
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        dp(1)
-                    ).apply { topMargin = dp(4); bottomMargin = dp(12) }
-                }
-            )
-            val actionRow = LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
+            override fun onSlotDeleted(slot: Int) {
+                this@FloatingOverlayService.activeSlot = AppPreferences.getActiveSlot(
+                    this@FloatingOverlayService,
+                    this@FloatingOverlayService.targetPackage
                 )
-            }
-            val addBtn = makePillButton(
-                ctx,
-                loc.getString(R.string.mapping_new),
-                ACCENT_PRIMARY,
-                heightDp = 40,
-                radiusDp = 0
-            ) {
-                val newSlot = AppPreferences.createSlot(this@FloatingOverlayService, targetPackage)
-                if (newSlot != null) {
-                    switchSlot(newSlot)
-                    showMappingListDialog()
+                loadSlotData()
+                this@FloatingOverlayService.pushProfileToEngine()
+                if (editMode) {
+                    selectedWidgetTag = null
+                    rebuildEditorViews()
                 } else {
-                    showOverlayToast(loc.getString(R.string.mapping_limit, AppPreferences.MAX_MAPPING_SLOTS))
+                    updateHintsOverlay()
                 }
-            }.apply {
-                layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply {
-                    rightMargin = dp(4)
-                }
+                setupHudStatusOverlay()
             }
-            val dupBtn = makePillButton(
-                ctx,
-                loc.getString(R.string.mapping_duplicate),
-                BG_ELEVATED,
-                heightDp = 40,
-                radiusDp = 0
-            ) {
-                val dupSlot = AppPreferences.duplicateSlot(this@FloatingOverlayService, targetPackage, activeSlot)
-                if (dupSlot == null) {
-                    showOverlayToast(loc.getString(R.string.mapping_limit, AppPreferences.MAX_MAPPING_SLOTS))
-                } else {
-                    switchSlot(dupSlot)
-                    val dupName = AppPreferences.getSlotName(this@FloatingOverlayService, targetPackage, dupSlot)
-                    showOverlayToast(loc.getString(R.string.mapping_duplicated, dupName))
-                    showMappingListDialog()
-                }
-            }.apply {
-                layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply {
-                    leftMargin = dp(4)
-                }
-            }
-            actionRow.addView(addBtn)
-            actionRow.addView(dupBtn)
-            layout.addView(actionRow)
+            override fun showOverlayToast(message: String) = this@FloatingOverlayService.showOverlayToast(message)
         }
-        scroll.addView(layout)
-        root.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-        showManagedDialog(dlg)
+        com.dha.axisforge.ui.overlay.OverlayMappingListDialog.show(dialogContext(), localizedContext(), palette, host)
     }
 
     /**
