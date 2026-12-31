@@ -1,7 +1,5 @@
 package com.dha.axisforge.model
 
-import android.os.Parcel
-import android.os.Parcelable
 import org.json.JSONObject
 
 enum class KeyActionType(val code: Int) {
@@ -26,7 +24,7 @@ data class MappedKey(
     val actionType: KeyActionType = KeyActionType.TAP,
     val swipeEndX: Int = 0,
     val swipeEndY: Int = 0
-) : Parcelable {
+) {
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("keyCode", keyCode)
@@ -37,19 +35,6 @@ data class MappedKey(
         put("actionType", actionType.ordinal)
         put("swipeEndX", swipeEndX)
         put("swipeEndY", swipeEndY)
-    }
-
-    override fun describeContents(): Int = 0
-
-    override fun writeToParcel(dest: Parcel, flags: Int) {
-        dest.writeString(keyCode)
-        dest.writeString(keyLabel)
-        dest.writeInt(x)
-        dest.writeInt(y)
-        dest.writeInt(size)
-        dest.writeInt(actionType.ordinal)
-        dest.writeInt(swipeEndX)
-        dest.writeInt(swipeEndY)
     }
 
     companion object {
@@ -63,22 +48,6 @@ data class MappedKey(
             swipeEndX = json.optInt("swipeEndX", 0),
             swipeEndY = json.optInt("swipeEndY", 0)
         )
-
-        @JvmField
-        val CREATOR: Parcelable.Creator<MappedKey> = object : Parcelable.Creator<MappedKey> {
-            override fun createFromParcel(source: Parcel): MappedKey = MappedKey(
-                keyCode = source.readString().orEmpty(),
-                keyLabel = source.readString().orEmpty(),
-                x = source.readInt(),
-                y = source.readInt(),
-                size = source.readInt(),
-                actionType = KeyActionType.fromOrdinal(source.readInt()),
-                swipeEndX = source.readInt(),
-                swipeEndY = source.readInt()
-            )
-
-            override fun newArray(size: Int): Array<MappedKey?> = arrayOfNulls(size)
-        }
     }
 }
 
@@ -108,7 +77,7 @@ data class FpsCameraConfig(
     val fireSensYEnabled: Boolean = false,
     val fireSensitivityY: Float = 1.5f,
     val displayDensityDpi: Int = 0
-) : Parcelable {
+) {
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("enabled", enabled)
@@ -139,36 +108,6 @@ data class FpsCameraConfig(
         put("fireSensYEnabled", fireSensYEnabled)
         put("fireSensitivityY", fireSensitivityY.toDouble())
         put("displayDensityDpi", displayDensityDpi)
-    }
-
-    override fun describeContents(): Int = 0
-
-    override fun writeToParcel(dest: Parcel, flags: Int) {
-        dest.writeInt(if (enabled) 1 else 0)
-        dest.writeInt(centerX)
-        dest.writeInt(centerY)
-        dest.writeInt(radius)
-        dest.writeFloat(sensitivity)
-        dest.writeFloat(sensitivityX)
-        dest.writeFloat(sensitivityY)
-        dest.writeInt(if (invertX) 1 else 0)
-        dest.writeInt(if (invertY) 1 else 0)
-        dest.writeString(triggerKey)
-        dest.writeFloat(resistanceRatio)
-        dest.writeInt(edgeResetMode)
-        dest.writeInt(mousePollingRate)
-        dest.writeFloat(resistanceRatioY)
-        dest.writeInt(cursorRestoreMode)
-        dest.writeInt(if (adsEnabled) 1 else 0)
-        dest.writeString(adsTriggerKey)
-        dest.writeInt(adsMode)
-        dest.writeFloat(adsSensitivityX)
-        dest.writeFloat(adsSensitivityY)
-        dest.writeInt(if (idleRecenterEnabled) 1 else 0)
-        dest.writeInt(idleRecenterDelayMs)
-        dest.writeInt(if (fireSensYEnabled) 1 else 0)
-        dest.writeFloat(fireSensitivityY)
-        dest.writeInt(displayDensityDpi)
     }
 
     companion object {
@@ -210,39 +149,6 @@ data class FpsCameraConfig(
                 displayDensityDpi = json.optInt("displayDensityDpi", 0)
             )
         }
-
-        @JvmField
-        val CREATOR: Parcelable.Creator<FpsCameraConfig> = object : Parcelable.Creator<FpsCameraConfig> {
-            override fun createFromParcel(source: Parcel): FpsCameraConfig = FpsCameraConfig(
-                enabled = source.readInt() != 0,
-                centerX = source.readInt(),
-                centerY = source.readInt(),
-                radius = source.readInt(),
-                sensitivity = source.readFloat(),
-                sensitivityX = source.readFloat(),
-                sensitivityY = source.readFloat(),
-                invertX = source.readInt() != 0,
-                invertY = source.readInt() != 0,
-                triggerKey = source.readString() ?: "KEY_RIGHT_MOUSE",
-                resistanceRatio = source.readFloat(),
-                edgeResetMode = source.readInt(),
-                mousePollingRate = source.readInt(),
-                resistanceRatioY = source.readFloat(),
-                cursorRestoreMode = source.readInt(),
-                adsEnabled = source.readInt() != 0,
-                adsTriggerKey = source.readString() ?: "BTN_RIGHT",
-                adsMode = source.readInt().coerceIn(0, 2),
-                adsSensitivityX = source.readFloat(),
-                adsSensitivityY = source.readFloat(),
-                idleRecenterEnabled = source.readInt() != 0,
-                idleRecenterDelayMs = source.readInt().coerceIn(50, 5000),
-                fireSensYEnabled = source.readInt() != 0,
-                fireSensitivityY = source.readFloat(),
-                displayDensityDpi = source.readInt()
-            )
-
-            override fun newArray(size: Int): Array<FpsCameraConfig?> = arrayOfNulls(size)
-        }
     }
 }
 
@@ -259,7 +165,7 @@ data class JoystickConfig(
     val keyRight: String = "KEY_D",
     val oppositeCancellation: Boolean = false,
     val followFinger: Boolean = true
-) : Parcelable {
+) {
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("enabled", enabled)
@@ -274,23 +180,6 @@ data class JoystickConfig(
         put("keyRight", keyRight)
         put("oppositeCancellation", oppositeCancellation)
         put("followFinger", followFinger)
-    }
-
-    override fun describeContents(): Int = 0
-
-    override fun writeToParcel(dest: Parcel, flags: Int) {
-        dest.writeInt(if (enabled) 1 else 0)
-        dest.writeInt(centerX)
-        dest.writeInt(centerY)
-        dest.writeInt(radius)
-        dest.writeFloat(deadZone)
-        dest.writeInt(delay)
-        dest.writeString(keyUp)
-        dest.writeString(keyDown)
-        dest.writeString(keyLeft)
-        dest.writeString(keyRight)
-        dest.writeInt(if (oppositeCancellation) 1 else 0)
-        dest.writeInt(if (followFinger) 1 else 0)
     }
 
     companion object {
@@ -308,26 +197,6 @@ data class JoystickConfig(
             oppositeCancellation = json.optBoolean("oppositeCancellation", false),
             followFinger = json.optBoolean("followFinger", true)
         )
-
-        @JvmField
-        val CREATOR: Parcelable.Creator<JoystickConfig> = object : Parcelable.Creator<JoystickConfig> {
-            override fun createFromParcel(source: Parcel): JoystickConfig = JoystickConfig(
-                enabled = source.readInt() != 0,
-                centerX = source.readInt(),
-                centerY = source.readInt(),
-                radius = source.readInt(),
-                deadZone = source.readFloat(),
-                delay = source.readInt(),
-                keyUp = source.readString() ?: "KEY_W",
-                keyDown = source.readString() ?: "KEY_S",
-                keyLeft = source.readString() ?: "KEY_A",
-                keyRight = source.readString() ?: "KEY_D",
-                oppositeCancellation = source.readInt() != 0,
-                followFinger = source.readInt() != 0
-            )
-
-            override fun newArray(size: Int): Array<JoystickConfig?> = arrayOfNulls(size)
-        }
     }
 }
 
@@ -338,7 +207,7 @@ data class VirtualMouseConfig(
     val size: Int = 40,
     val color: Int = -1,
     val sensitivity: Float = 1.0f
-) : Parcelable {
+) {
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("enabled", enabled)
@@ -347,17 +216,6 @@ data class VirtualMouseConfig(
         put("size", size)
         put("color", color)
         put("sensitivity", sensitivity.toDouble())
-    }
-
-    override fun describeContents(): Int = 0
-
-    override fun writeToParcel(dest: Parcel, flags: Int) {
-        dest.writeInt(if (enabled) 1 else 0)
-        dest.writeInt(startX)
-        dest.writeInt(startY)
-        dest.writeInt(size)
-        dest.writeInt(color)
-        dest.writeFloat(sensitivity)
     }
 
     companion object {
@@ -369,20 +227,6 @@ data class VirtualMouseConfig(
             color = json.optInt("color", -1),
             sensitivity = json.optDouble("sensitivity", 1.0).toFloat()
         )
-
-        @JvmField
-        val CREATOR: Parcelable.Creator<VirtualMouseConfig> = object : Parcelable.Creator<VirtualMouseConfig> {
-            override fun createFromParcel(source: Parcel): VirtualMouseConfig = VirtualMouseConfig(
-                enabled = source.readInt() != 0,
-                startX = source.readInt(),
-                startY = source.readInt(),
-                size = source.readInt(),
-                color = source.readInt(),
-                sensitivity = source.readFloat()
-            )
-
-            override fun newArray(size: Int): Array<VirtualMouseConfig?> = arrayOfNulls(size)
-        }
     }
 }
 
@@ -392,7 +236,7 @@ data class AutoTapConfig(
     val x: Int = 0,
     val y: Int = 0,
     val clickAtCursor: Boolean = false
-) : Parcelable {
+) {
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("key", key)
@@ -400,16 +244,6 @@ data class AutoTapConfig(
         put("x", x)
         put("y", y)
         put("clickAtCursor", clickAtCursor)
-    }
-
-    override fun describeContents(): Int = 0
-
-    override fun writeToParcel(dest: Parcel, flags: Int) {
-        dest.writeString(key)
-        dest.writeInt(rate)
-        dest.writeInt(x)
-        dest.writeInt(y)
-        dest.writeInt(if (clickAtCursor) 1 else 0)
     }
 
     companion object {
@@ -420,37 +254,17 @@ data class AutoTapConfig(
             y = json.optInt("y", 0),
             clickAtCursor = json.optBoolean("clickAtCursor", false)
         )
-
-        @JvmField
-        val CREATOR: Parcelable.Creator<AutoTapConfig> = object : Parcelable.Creator<AutoTapConfig> {
-            override fun createFromParcel(source: Parcel): AutoTapConfig = AutoTapConfig(
-                key = source.readString().orEmpty(),
-                rate = source.readInt(),
-                x = source.readInt(),
-                y = source.readInt(),
-                clickAtCursor = source.readInt() != 0
-            )
-
-            override fun newArray(size: Int): Array<AutoTapConfig?> = arrayOfNulls(size)
-        }
     }
 }
 
 data class MacroConfig(
     val key: String = "",
     val text: String = ""
-) : Parcelable {
+) {
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("key", key)
         put("text", text)
-    }
-
-    override fun describeContents(): Int = 0
-
-    override fun writeToParcel(dest: Parcel, flags: Int) {
-        dest.writeString(key)
-        dest.writeString(text)
     }
 
     companion object {
@@ -458,16 +272,6 @@ data class MacroConfig(
             key = json.optString("key", ""),
             text = json.optString("text", "")
         )
-
-        @JvmField
-        val CREATOR: Parcelable.Creator<MacroConfig> = object : Parcelable.Creator<MacroConfig> {
-            override fun createFromParcel(source: Parcel): MacroConfig = MacroConfig(
-                key = source.readString().orEmpty(),
-                text = source.readString().orEmpty()
-            )
-
-            override fun newArray(size: Int): Array<MacroConfig?> = arrayOfNulls(size)
-        }
     }
 }
 
@@ -476,22 +280,13 @@ data class RadialConfig(
     val delay: Int = 100,
     val x: Int = 0,
     val y: Int = 0
-) : Parcelable {
+) {
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("key", key)
         put("delay", delay)
         put("x", x)
         put("y", y)
-    }
-
-    override fun describeContents(): Int = 0
-
-    override fun writeToParcel(dest: Parcel, flags: Int) {
-        dest.writeString(key)
-        dest.writeInt(delay)
-        dest.writeInt(x)
-        dest.writeInt(y)
     }
 
     companion object {
@@ -501,18 +296,6 @@ data class RadialConfig(
             x = json.optInt("x", 0),
             y = json.optInt("y", 0)
         )
-
-        @JvmField
-        val CREATOR: Parcelable.Creator<RadialConfig> = object : Parcelable.Creator<RadialConfig> {
-            override fun createFromParcel(source: Parcel): RadialConfig = RadialConfig(
-                key = source.readString().orEmpty(),
-                delay = source.readInt(),
-                x = source.readInt(),
-                y = source.readInt()
-            )
-
-            override fun newArray(size: Int): Array<RadialConfig?> = arrayOfNulls(size)
-        }
     }
 }
 
@@ -521,22 +304,13 @@ data class ReleaseTapConfig(
     val ms: Int = 10,
     val x: Int = 0,
     val y: Int = 0
-) : Parcelable {
+) {
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("key", key)
         put("ms", ms)
         put("x", x)
         put("y", y)
-    }
-
-    override fun describeContents(): Int = 0
-
-    override fun writeToParcel(dest: Parcel, flags: Int) {
-        dest.writeString(key)
-        dest.writeInt(ms)
-        dest.writeInt(x)
-        dest.writeInt(y)
     }
 
     companion object {
@@ -546,18 +320,6 @@ data class ReleaseTapConfig(
             x = json.optInt("x", 0),
             y = json.optInt("y", 0)
         )
-
-        @JvmField
-        val CREATOR: Parcelable.Creator<ReleaseTapConfig> = object : Parcelable.Creator<ReleaseTapConfig> {
-            override fun createFromParcel(source: Parcel): ReleaseTapConfig = ReleaseTapConfig(
-                key = source.readString().orEmpty(),
-                ms = source.readInt(),
-                x = source.readInt(),
-                y = source.readInt()
-            )
-
-            override fun newArray(size: Int): Array<ReleaseTapConfig?> = arrayOfNulls(size)
-        }
     }
 }
 
