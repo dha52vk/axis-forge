@@ -27,7 +27,7 @@ object OverlayFpsConfigDialog {
         val activeSlot: Int
         val screenWidth: Int
         fun resolveWidgetSizePx(pos: KeyPositionManager.KeyPosition, defaultPx: Int): Int
-        fun makeSafeHeaderDeleteButton(ctx: Context, loc: Context, onDelete: () -> Unit): TextView
+        fun makeSafeHeaderDeleteButton(ctx: Context, loc: Context, onDelete: () -> Unit): View
         fun showManagedDialog(dlg: AlertDialog)
         fun showKeyCaptureDialog(title: String, onCaptured: (String) -> Unit)
         fun onDeleteFpsWidget(pos: KeyPositionManager.KeyPosition)
@@ -306,7 +306,7 @@ object OverlayFpsConfigDialog {
         tabAim.addView(invertStrip)
 
         lateinit var adsPanel: LinearLayout
-        val swAds = palette.makeDarkroomToggleRow(ctx, loc.getString(R.string.fps_ads_enable), adsEnabled) { checked ->
+        val swAds = palette.makeToggleRow(ctx, loc.getString(R.string.fps_ads_enable), adsEnabled) { checked ->
             adsEnabled = checked
             adsPanel.visibility = if (checked) View.VISIBLE else View.GONE
         }
@@ -392,7 +392,7 @@ object OverlayFpsConfigDialog {
         tabAim.addView(adsPanel)
 
         lateinit var fireYPanel: LinearLayout
-        val swFireY = palette.makeDarkroomToggleRow(ctx, loc.getString(R.string.fps_fire_y_enable), fireYEnabled) { checked ->
+        val swFireY = palette.makeToggleRow(ctx, loc.getString(R.string.fps_fire_y_enable), fireYEnabled) { checked ->
             fireYEnabled = checked
             fireYPanel.visibility = if (checked) View.VISIBLE else View.GONE
         }
@@ -460,7 +460,7 @@ object OverlayFpsConfigDialog {
                 layoutParams = LinearLayout.LayoutParams(dp(84), dp(32)).apply { marginEnd = dp(12) }
                 visibility = if (initialOn) View.VISIBLE else View.GONE
             }
-            val toggleRow = palette.makeDarkroomToggleRow(ctx, label, initialOn) { checked ->
+            val toggleRow = palette.makeToggleRow(ctx, label, initialOn) { checked ->
                 onToggle(checked)
                 edit.visibility = if (checked) View.VISIBLE else View.GONE
             }
@@ -487,7 +487,7 @@ object OverlayFpsConfigDialog {
             kp.getFloat(KeyPositionManager.fpsResistanceYKey(pkg, activeSlot), 50.0f)
         ) { resYOn = it }
 
-        val swFpsCrosshair = palette.makeDarkroomToggleRow(ctx, loc.getString(R.string.fps_only_crosshair), fpsOnlyCrosshair) { checked ->
+        val swFpsCrosshair = palette.makeToggleRow(ctx, loc.getString(R.string.fps_only_crosshair), fpsOnlyCrosshair) { checked ->
             fpsOnlyCrosshair = checked
         }
         tabBehavior.addView(swFpsCrosshair.view)
@@ -559,7 +559,7 @@ object OverlayFpsConfigDialog {
                 setPadding(0, dp(4), 0, 0)
             })
         }
-        val swIdleRecenter = palette.makeDarkroomToggleRow(ctx, loc.getString(R.string.fps_idle_recenter), idleRecenter) { checked ->
+        val swIdleRecenter = palette.makeToggleRow(ctx, loc.getString(R.string.fps_idle_recenter), idleRecenter) { checked ->
             idleRecenter = checked
             idleMsPanel.visibility = if (checked) View.VISIBLE else View.GONE
         }
@@ -618,7 +618,7 @@ object OverlayFpsConfigDialog {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1))
                 .apply { topMargin = dp(8); bottomMargin = dp(4) }
         })
-        val swApplyAll = palette.makeDarkroomToggleRow(ctx, loc.getString(R.string.fps_apply_all_mappings), false) { checked ->
+        val swApplyAll = palette.makeToggleRow(ctx, loc.getString(R.string.fps_apply_all_mappings), false) { checked ->
             applyAllMappings = checked
         }
         root.addView(swApplyAll.view)

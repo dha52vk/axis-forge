@@ -130,7 +130,7 @@ object OverlayEngineSettingsDialog {
         })
 
         fun makeSwitchRow(labelRes: Int, initial: Boolean): OverlayThemePalette.ToggleRow =
-            palette.makeDarkroomToggleRow(ctx, loc.getString(labelRes), initial)
+            palette.makeToggleRow(ctx, loc.getString(labelRes), initial)
 
         fun addSliderRow(
             container: LinearLayout,
