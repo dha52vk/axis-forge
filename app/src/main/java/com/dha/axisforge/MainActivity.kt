@@ -66,9 +66,14 @@ import com.dha.axisforge.ui.widget.dp
 import com.dha.axisforge.service.DiagnosticsLogger
 import com.dha.axisforge.graphics.DisplayColorManager
 import com.dha.axisforge.graphics.ResolutionDpiManager
+import com.dha.axisforge.ui.main.CarouselGameAdapter
+import com.dha.axisforge.ui.main.CenterSmoothScroller
 import com.dha.axisforge.ui.main.MainGraphicsDialogs
+import com.dha.axisforge.ui.main.MainPermissionsDialogs
 import com.dha.axisforge.ui.main.MainSettingsDialog
 import com.dha.axisforge.ui.main.MainSlotDialogs
+import com.dha.axisforge.ui.main.MainUtilityDialogs
+import com.dha.axisforge.ui.main.PortraitGameAdapter
 import com.dha.axisforge.model.AppPreferences
 import com.dha.axisforge.model.ColorSettings
 import com.dha.axisforge.model.GameEntry
@@ -84,29 +89,6 @@ import rikka.shizuku.Shizuku
 import java.io.File
 
 class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
-
-    companion object {
-        private const val REQUEST_NOTIFICATIONS = 2001
-        private const val SHIZUKU_PLAY_URL = "https://play.google.com/store/apps/details?id=moe.shizuku.privileged.api"
-        private var gameSpaceNoticeShownThisSession = false
-        private val GAME_SPACE_PACKAGES = listOf(
-            "com.coloros.gamespace" to "Game Space",
-            "com.oplus.games" to "Games",
-            "com.oneplus.gamespace" to "Game Space",
-            "com.heytap.games" to "Games",
-            "com.vivo.gamecube" to "Ultra Game Mode",
-            "com.iqoo.gamecube" to "Ultra Game Mode",
-            "com.samsung.android.game.gametools" to "Game Booster",
-            "com.samsung.android.game.gamehome" to "Gaming Hub",
-            "com.asus.gamewidget" to "Game Genie",
-            "com.asus.rog.armourycrate" to "Armoury Crate",
-            "cn.nubia.gamelauncher" to "Game Space",
-            "com.blackshark.gamespace" to "Shark Space",
-            "com.lenovo.legion.gamespace" to "Legion Realm",
-            "com.huawei.gameassistant" to "AppAssistant",
-            "com.hihonor.gameassistant" to "Game Manager"
-        )
-    }
 
     private lateinit var inputManager: InputManager
     private val games = mutableListOf<GameEntry>()
@@ -372,133 +354,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
             }
         }
         applyImmersiveStatusBar()
-        maybeShowGameSpaceNotice()
-    }
-
-    private fun detectInstalledGameSpace(): String? {
-        for ((pkg, fallbackName) in GAME_SPACE_PACKAGES) {
-            val appInfo = runCatching { packageManager.getApplicationInfo(pkg, 0) }.getOrNull()
-            if (appInfo != null) {
-                val label = runCatching { packageManager.getApplicationLabel(appInfo).toString() }
-                    .getOrNull()?.takeIf { it.isNotBlank() }
-                return label ?: fallbackName
-            }
-        }
-        val brand = "${Build.MANUFACTURER} ${Build.BRAND}".lowercase()
-        if (brand.contains("xiaomi") || brand.contains("redmi") || brand.contains("poco")) {
-            val hasMiuiSec = runCatching { packageManager.getApplicationInfo("com.miui.securitycenter", 0) }.isSuccess
-            if (hasMiuiSec) return "Game Turbo"
-        }
-        return null
-    }
-
-    private fun maybeShowGameSpaceNotice() {
-        if (gameSpaceNoticeShownThisSession || AppPreferences.isGameSpaceNoticeDismissed(this)) return
-        val gameSpaceName = detectInstalledGameSpace() ?: return
-        gameSpaceNoticeShownThisSession = true
-        window.decorView.post {
-            if (!isFinishing && !isDestroyed) {
-                showGameSpaceNoticeDialog(gameSpaceName)
-            }
-        }
-    }
-
-    private fun showGameSpaceNoticeDialog(gameSpaceName: String) {
-        val mediumType = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.bg_af_card)
-            setPadding(dp(16), dp(16), dp(16), dp(16))
-        }
-
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setBackgroundResource(R.drawable.bg_af_arcade_header)
-            setPadding(0, 0, 0, dp(8))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(44)
-            ).apply { bottomMargin = dp(12) }
-        }
-        val titleTv = TextView(this).apply {
-            text = getString(R.string.gamespace_notice_title)
-            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.af_text))
-            textSize = 16f
-            typeface = mediumType
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        val closeBtn = ImageView(this).apply {
-            setImageResource(R.drawable.ic_af_close)
-            setColorFilter(ContextCompat.getColor(this@MainActivity, R.color.af_text_secondary))
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-            contentDescription = getString(R.string.close)
-            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
-        }
-        header.addView(titleTv)
-        header.addView(closeBtn)
-
-        val messageTv = TextView(this).apply {
-            text = getString(R.string.gamespace_notice_message, gameSpaceName)
-            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.af_text_secondary))
-            textSize = 14f
-            setLineSpacing(dp(4).toFloat(), 1f)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(16) }
-        }
-
-        val actionsRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-        }
-        val dontShowBtn = AppCompatButton(this).apply {
-            text = getString(R.string.gamespace_notice_dont_show)
-            isAllCaps = false
-            textSize = 13f
-            typeface = mediumType
-            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.af_text))
-            setBackgroundResource(R.drawable.bg_af_btn)
-            stateListAnimator = null
-            setPadding(dp(12), 0, dp(12), 0)
-            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply {
-                marginEnd = dp(8)
-            }
-        }
-        val okBtn = AppCompatButton(this).apply {
-            text = getString(R.string.gamespace_notice_ok)
-            isAllCaps = false
-            textSize = 13f
-            typeface = mediumType
-            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.vdm_on_accent))
-            setBackgroundResource(R.drawable.bg_af_btn_primary)
-            stateListAnimator = null
-            setPadding(dp(12), 0, dp(12), 0)
-            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f)
-        }
-        actionsRow.addView(dontShowBtn)
-        actionsRow.addView(okBtn)
-
-        root.addView(header)
-        root.addView(messageTv)
-        root.addView(actionsRow)
-
-        val dlg = AlertDialog.Builder(this)
-            .setView(root)
-            .setCancelable(true)
-            .create()
-        dlg.window?.setBackgroundDrawableResource(android.R.color.transparent)
-        closeBtn.setOnClickListener { dlg.dismiss() }
-        okBtn.setOnClickListener { dlg.dismiss() }
-        dontShowBtn.setOnClickListener {
-            AppPreferences.setGameSpaceNoticeDismissed(this, true)
-            dlg.dismiss()
-        }
-        dlg.show()
+        MainPermissionsDialogs.maybeShowGameSpaceNotice(this)
     }
 
     override fun onResume() {
@@ -706,16 +562,6 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         findViewById<View>(R.id.btnAbout).setOnClickListener { showAboutDialog() }
     }
 
-    private class CenterSmoothScroller(context: Context) : LinearSmoothScroller(context) {
-        override fun calculateDtToFit(
-            viewStart: Int,
-            viewEnd: Int,
-            boxStart: Int,
-            boxEnd: Int,
-            snapPreference: Int
-        ): Int = (boxStart + (boxEnd - boxStart) / 2) - (viewStart + (viewEnd - viewStart) / 2)
-    }
-
     private fun smoothScrollCarouselTo(position: Int) {
         val rv = gameCarouselRecycler ?: return
         val lm = rv.layoutManager as? LinearLayoutManager ?: return
@@ -907,90 +753,8 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         optMappingsLabel?.text = "${getString(R.string.section_config_title)} · ${AppPreferences.getSlotName(this, pkg, active)}"
     }
 
-    private fun showConfirmDeleteDialog(title: String, message: String, onConfirm: () -> Unit) {
-        val textPrimary = ContextCompat.getColor(this, R.color.af_text)
-        val textSecondary = ContextCompat.getColor(this, R.color.af_text_secondary)
-        val dangerColor = ContextCompat.getColor(this, R.color.af_danger)
-        val mediumType = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.bg_af_card)
-            setPadding(dp(16), dp(16), dp(16), dp(16))
-        }
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setBackgroundResource(R.drawable.bg_af_arcade_header)
-            setPadding(0, 0, 0, dp(8))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(44)
-            ).apply { bottomMargin = dp(12) }
-        }
-        header.addView(TextView(this).apply {
-            text = title
-            setTextColor(textPrimary)
-            textSize = 16f
-            typeface = mediumType
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        val closeBtn = ImageView(this).apply {
-            setImageResource(R.drawable.ic_af_close)
-            setColorFilter(textSecondary)
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-            contentDescription = getString(R.string.close)
-            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
-        }
-        header.addView(closeBtn)
-        root.addView(header)
-
-        root.addView(TextView(this).apply {
-            text = message
-            setTextColor(textSecondary)
-            textSize = 14f
-            setPadding(dp(4), dp(4), dp(4), dp(16))
-        })
-
-        val btnRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-        }
-        val dlg = AlertDialog.Builder(this).setView(root).create()
-        dlg.window?.setBackgroundDrawableResource(android.R.color.transparent)
-        closeBtn.setOnClickListener { dlg.dismiss() }
-
-        btnRow.addView(AppCompatButton(this).apply {
-            setText(R.string.cancel)
-            isAllCaps = false
-            setTextColor(textPrimary)
-            textSize = 13f
-            typeface = mediumType
-            stateListAnimator = null
-            setBackgroundResource(R.drawable.bg_af_btn)
-            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(4) }
-            setOnClickListener { dlg.dismiss() }
-        })
-        btnRow.addView(AppCompatButton(this).apply {
-            setText(R.string.remove)
-            isAllCaps = false
-            setTextColor(dangerColor)
-            textSize = 13f
-            typeface = mediumType
-            stateListAnimator = null
-            setBackgroundResource(R.drawable.bg_af_arcade_row_danger)
-            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4) }
-            setOnClickListener {
-                dlg.dismiss()
-                onConfirm()
-            }
-        })
-        root.addView(btnRow)
-        dlg.show()
-    }
+    private fun showConfirmDeleteDialog(title: String, message: String, onConfirm: () -> Unit) =
+        MainUtilityDialogs.showConfirmDeleteDialog(this, title, message, onConfirm)
 
     private fun showPortraitGraphicsDialog(entry: GameEntry) =
         MainGraphicsDialogs.showPortraitGraphicsDialog(this, entry)
@@ -1011,241 +775,8 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         btnPermissions.setOnClickListener { showPermissionsDialog() }
     }
 
-    private fun showPermissionsDialog() {
-        val textPrimary = ContextCompat.getColor(this, R.color.af_text)
-        val textSecondary = ContextCompat.getColor(this, R.color.af_text_secondary)
-        val textMuted = ContextCompat.getColor(this, R.color.af_text_muted)
-        val accentColor = ContextCompat.getColor(this, R.color.af_accent)
-        val strokeColor = ContextCompat.getColor(this, R.color.af_stroke)
-        val surfaceColor = ContextCompat.getColor(this, R.color.af_surface)
-        val okColor = ContextCompat.getColor(this, R.color.af_ok)
-        val dangerColor = ContextCompat.getColor(this, R.color.af_danger)
-        val mediumType = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.bg_af_card)
-            setPadding(dp(16), dp(16), dp(16), dp(16))
-        }
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setBackgroundResource(R.drawable.bg_af_arcade_header)
-            setPadding(0, 0, 0, dp(8))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(44)
-            ).apply { bottomMargin = dp(12) }
-        }
-        header.addView(TextView(this).apply {
-            text = getString(R.string.permission_label)
-            setTextColor(textPrimary)
-            textSize = 16f
-            typeface = mediumType
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        val closeBtn = ImageView(this).apply {
-            setImageResource(R.drawable.ic_af_close)
-            setColorFilter(textSecondary)
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-            contentDescription = getString(R.string.close)
-            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
-        }
-        header.addView(closeBtn)
-        root.addView(header)
-
-        val dlg = AlertDialog.Builder(this).setView(root).create()
-        dlg.window?.setBackgroundDrawableResource(android.R.color.transparent)
-        closeBtn.setOnClickListener { dlg.dismiss() }
-
-        val hasOverlay = Settings.canDrawOverlays(this)
-        val hasNotif = Build.VERSION.SDK_INT < 33 ||
-            ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        val hasBattery = (getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(packageName)
-        val currentMode = AppPreferences.getPrivilegedMode(this)
-        val hasRoot = ShizukuServiceManager.isRootGranted()
-        val hasShizuku = ShizukuServiceManager.hasShizukuPermission()
-        val hasPrivileged = ShizukuServiceManager.hasPermission(this)
-
-        fun addPermRow(labelText: String, granted: Boolean, onClick: () -> Unit) {
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setBackgroundResource(R.drawable.bg_af_arcade_row)
-                setPadding(dp(16), 0, dp(12), 0)
-                isClickable = true
-                isFocusable = true
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    dp(48)
-                ).apply { bottomMargin = dp(8) }
-                setOnClickListener {
-                    dlg.dismiss()
-                    onClick()
-                }
-            }
-            row.addView(TextView(this).apply {
-                text = labelText
-                setTextColor(textPrimary)
-                textSize = 14f
-                typeface = mediumType
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            })
-            row.addView(TextView(this).apply {
-                text = if (granted) "✓" else "!"
-                setTextColor(if (granted) okColor else dangerColor)
-                textSize = 12f
-                typeface = mediumType
-                gravity = Gravity.CENTER
-                setBackgroundResource(if (granted) R.drawable.bg_pill_ok else R.drawable.bg_pill_danger)
-                layoutParams = LinearLayout.LayoutParams(dp(28), dp(24))
-            })
-            root.addView(row)
-        }
-
-        fun runShizukuFlow() {
-            when {
-                !ShizukuServiceManager.isShizukuInstalled(this) -> {
-                    AlertDialog.Builder(this)
-                        .setTitle(R.string.shizuku_not_installed)
-                        .setMessage(R.string.shizuku_install_message)
-                        .setPositiveButton(R.string.ok) { _, _ -> openUrl(SHIZUKU_PLAY_URL) }
-                        .setNegativeButton(R.string.cancel, null)
-                        .show()
-                }
-                !ShizukuServiceManager.isShizukuRunning() -> {
-                    Toast.makeText(this, R.string.permission_shizuku_not_running, Toast.LENGTH_LONG).show()
-                }
-                !ShizukuServiceManager.hasShizukuPermission() -> {
-                    ShizukuServiceManager.requestPermission()
-                }
-                else -> {
-                    ShizukuServiceManager.bind(this)
-                }
-            }
-        }
-
-        addPermRow(getString(R.string.permission_overlay), hasOverlay) {
-            if (!hasOverlay) {
-                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-            }
-        }
-        addPermRow(getString(R.string.permission_notification), hasNotif) {
-            if (!hasNotif && Build.VERSION.SDK_INT >= 33) {
-                ActivityCompat.requestPermissions(this, arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
-            }
-        }
-        addPermRow(getString(R.string.permission_battery), hasBattery) {
-            if (!hasBattery) {
-                runCatching {
-                    startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
-                }
-            }
-        }
-
-        // Execution mode switcher (Hallmark Darkroom 0dp flat segmented strip)
-        root.addView(TextView(this).apply {
-            text = getString(R.string.privileged_mode_label)
-            setTextColor(textMuted)
-            textSize = 12f
-            typeface = mediumType
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = dp(4)
-                bottomMargin = dp(4)
-            }
-        })
-
-        val segStrip = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            background = android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-                cornerRadius = 0f
-                setColor(surfaceColor)
-                setStroke(dp(1), strokeColor)
-            }
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(36)
-            ).apply { bottomMargin = dp(8) }
-        }
-
-        val modeItems = listOf(
-            AppPreferences.PRIVILEGED_MODE_AUTO to R.string.privileged_mode_auto,
-            AppPreferences.PRIVILEGED_MODE_ROOT to R.string.privileged_mode_root,
-            AppPreferences.PRIVILEGED_MODE_SHIZUKU to R.string.privileged_mode_shizuku
-        )
-        modeItems.forEachIndexed { idx, (mode, labelRes) ->
-            if (idx > 0) {
-                segStrip.addView(View(this).apply {
-                    setBackgroundColor(strokeColor)
-                    layoutParams = LinearLayout.LayoutParams(dp(1), LinearLayout.LayoutParams.MATCH_PARENT)
-                })
-            }
-            val selected = currentMode == mode
-            val segBtn = TextView(this).apply {
-                text = getString(labelRes)
-                textSize = 12f
-                typeface = mediumType
-                gravity = Gravity.CENTER
-                setTextColor(if (selected) accentColor else textSecondary)
-                if (selected) {
-                    setBackgroundResource(R.drawable.bg_af_slot_active)
-                }
-                isClickable = true
-                isFocusable = true
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
-                setOnClickListener {
-                    if (currentMode != mode) {
-                        ShizukuServiceManager.switchMode(this@MainActivity, mode)
-                        dlg.dismiss()
-                        updatePermissionUI()
-                        showPermissionsDialog()
-                    }
-                }
-            }
-            segStrip.addView(segBtn)
-        }
-        root.addView(segStrip)
-
-        val privLabel = when (currentMode) {
-            AppPreferences.PRIVILEGED_MODE_ROOT -> getString(R.string.permission_root_label)
-            AppPreferences.PRIVILEGED_MODE_SHIZUKU -> getString(R.string.shizuku)
-            else -> when {
-                hasRoot -> getString(R.string.permission_root_active)
-                hasShizuku -> getString(R.string.shizuku)
-                else -> getString(R.string.permission_auto_label)
-            }
-        }
-        addPermRow(privLabel, hasPrivileged) {
-            when (currentMode) {
-                AppPreferences.PRIVILEGED_MODE_ROOT -> {
-                    ShizukuServiceManager.requestRootPermission(this) { granted ->
-                        runOnUiThread {
-                            updatePermissionUI()
-                            if (!granted) {
-                                Toast.makeText(this, R.string.permission_root_denied, Toast.LENGTH_LONG).show()
-                            }
-                        }
-                    }
-                }
-                AppPreferences.PRIVILEGED_MODE_SHIZUKU -> runShizukuFlow()
-                else -> {
-                    ShizukuServiceManager.requestRootPermission(this) { granted ->
-                        runOnUiThread {
-                            updatePermissionUI()
-                            if (!granted) {
-                                runShizukuFlow()
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        dlg.show()
-    }
+    private fun showPermissionsDialog() =
+        MainPermissionsDialogs.showPermissionsDialog(this, ::updatePermissionUI, ::openUrl)
 
     private fun updatePermissionUI() {
         if (!::btnPermissions.isInitialized) return
@@ -1275,7 +806,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         tvPermissionsBadge.setTextColor(ContextCompat.getColor(this, textColorRes))
     }
 
-    private val settingsDialogHost = object : MainSettingsDialog.Host {
+    private val settingsDialogHost: MainSettingsDialog.Host = object : MainSettingsDialog.Host {
         override fun onExportDebugLog() {
             exportDebugLauncher.launch("debug.txt")
         }
@@ -1321,7 +852,15 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         if (isLandscape) {
             selectedGameIndex = selectedGameIndex.coerceIn(0, (games.size - 1).coerceAtLeast(0))
             landscapeCarouselGroup?.visibility = if (isEmpty) View.GONE else View.VISIBLE
-            gameCarouselRecycler?.adapter = CarouselGameAdapter()
+            gameCarouselRecycler?.adapter = CarouselGameAdapter(games, ::loadAppIcon) { position, entry ->
+                if (position == selectedGameIndex) {
+                    openLandscapeOptions(entry)
+                } else {
+                    selectedGameIndex = position
+                    updateSelectedGameLabel()
+                    smoothScrollCarouselTo(position)
+                }
+            }
             gameCarouselRecycler?.post {
                 if (games.isNotEmpty()) {
                     (gameCarouselRecycler?.layoutManager as? LinearLayoutManager)
@@ -1332,7 +871,16 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
             }
             updateSelectedGameLabel()
         } else {
-            gameRecycler?.adapter = PortraitGameAdapter()
+            gameRecycler?.adapter = PortraitGameAdapter(
+                context = this,
+                games = games,
+                loadAppIcon = ::loadAppIcon,
+                onLaunch = ::launchGame,
+                onMappings = ::showSlotManagerDialog,
+                onGraphics = ::showPortraitGraphicsDialog,
+                onLaunchOptions = ::showLaunchOptionsDialog,
+                onRemove = ::confirmRemoveGame
+            )
         }
     }
 
@@ -1384,7 +932,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         }
     }
 
-    private val slotDialogHost = object : MainSlotDialogs.Host {
+    private val slotDialogHost: MainSlotDialogs.Host = object : MainSlotDialogs.Host {
         override fun onRequestExport(pkg: String, slots: List<Int>) {
             pendingExportPkg = pkg
             pendingExportSlots = slots
@@ -1409,210 +957,25 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
     private fun showSlotManagerDialog(pkg: String) =
         MainSlotDialogs.showSlotManagerDialog(this, pkg, slotDialogHost)
 
-    private fun showMissingPermissionsDialog(entry: GameEntry) {
-        val v = layoutInflater.inflate(R.layout.dialog_missing_permissions, null)
-        val dialog = AlertDialog.Builder(this).setView(v).create()
-        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
-        val container = v.findViewById<LinearLayout>(R.id.missingPermContainer)
-        val miuiBox = v.findViewById<View>(R.id.miuiWarningBox)
-        if (Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true) ||
-            Build.MANUFACTURER.equals("Redmi", ignoreCase = true) ||
-            Build.MANUFACTURER.equals("POCO", ignoreCase = true)
-        ) {
-            miuiBox.visibility = View.VISIBLE
-        }
-        fun addRow(name: String, desc: String, granted: Boolean, onClick: () -> Unit) {
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                setPadding(dp(8), dp(8), dp(8), dp(8))
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            val info = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            }
-            info.addView(TextView(this).apply {
-                text = name
-                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.vdm_text))
-                textSize = 14f
-                setTypeface(typeface, android.graphics.Typeface.BOLD)
-            })
-            info.addView(TextView(this).apply {
-                text = desc
-                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.vdm_text_dim))
-                textSize = 12f
-            })
-            val btn = Button(this).apply {
-                text = getString(if (granted) R.string.permission_status_granted else R.string.permission_grant_action)
-                setBackgroundResource(if (granted) R.drawable.bg_pill_ok else R.drawable.bg_pill_accent)
-                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.vdm_on_accent))
-                isEnabled = !granted
-                setOnClickListener { onClick() }
-            }
-            row.addView(info)
-            row.addView(btn)
-            container.addView(row)
-        }
-        addRow(getString(R.string.permission_overlay), getString(R.string.permission_overlay_desc), Settings.canDrawOverlays(this)) {
-            if (!Settings.canDrawOverlays(this)) {
-                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-            }
-            dialog.dismiss()
-        }
-        val privMode = AppPreferences.getPrivilegedMode(this)
-        val privTitle = when (privMode) {
-            AppPreferences.PRIVILEGED_MODE_ROOT -> getString(R.string.permission_root_label)
-            AppPreferences.PRIVILEGED_MODE_SHIZUKU -> getString(R.string.shizuku)
-            else -> getString(R.string.permission_auto_label)
-        }
-        val privDesc = when (privMode) {
-            AppPreferences.PRIVILEGED_MODE_ROOT -> getString(R.string.permission_root_desc)
-            else -> getString(R.string.permission_shizuku_desc)
-        }
-        addRow(privTitle, privDesc, ShizukuServiceManager.hasPermission(this)) {
-            fun handleShizukuFallback() {
-                when {
-                    !ShizukuServiceManager.isShizukuInstalled(this) -> {
-                        AlertDialog.Builder(this)
-                            .setTitle(R.string.shizuku_not_installed)
-                            .setMessage(R.string.shizuku_install_message)
-                            .setPositiveButton(R.string.ok) { _, _ -> openUrl(SHIZUKU_PLAY_URL) }
-                            .setNegativeButton(R.string.cancel, null)
-                            .show()
-                    }
-                    !ShizukuServiceManager.isShizukuRunning() -> {
-                        Toast.makeText(this, R.string.permission_shizuku_not_running, Toast.LENGTH_LONG).show()
-                    }
-                    !ShizukuServiceManager.hasShizukuPermission() -> {
-                        ShizukuServiceManager.requestPermission()
-                    }
-                    else -> ShizukuServiceManager.bind(this)
-                }
-            }
-            when (privMode) {
-                AppPreferences.PRIVILEGED_MODE_ROOT -> {
-                    ShizukuServiceManager.requestRootPermission(this) { granted ->
-                        runOnUiThread {
-                            updatePermissionUI()
-                            if (!granted) {
-                                Toast.makeText(this, R.string.permission_root_denied, Toast.LENGTH_LONG).show()
-                            }
-                        }
-                    }
-                }
-                AppPreferences.PRIVILEGED_MODE_SHIZUKU -> handleShizukuFallback()
-                else -> {
-                    ShizukuServiceManager.requestRootPermission(this) { granted ->
-                        runOnUiThread {
-                            updatePermissionUI()
-                            if (!granted) {
-                                handleShizukuFallback()
-                            }
-                        }
-                    }
-                }
-            }
-            dialog.dismiss()
-        }
-        v.findViewById<View>(R.id.btnDismissMissingPerm).setOnClickListener { dialog.dismiss() }
-        v.findViewById<View>(R.id.btnLaunchMissingPerm).setOnClickListener {
-            dialog.dismiss()
-            if (Settings.canDrawOverlays(this) && ShizukuServiceManager.hasPermission(this)) {
-                startGameAndOverlay(entry)
-            } else {
-                Toast.makeText(this, R.string.permission_need_required_toast, Toast.LENGTH_SHORT).show()
-            }
-        }
-        dialog.show()
-    }
+    private fun showMissingPermissionsDialog(entry: GameEntry) =
+        MainPermissionsDialogs.showMissingPermissionsDialog(
+            this, entry, ::updatePermissionUI, ::openUrl, ::startGameAndOverlay
+        )
 
-    private fun showAppPickerDialog() {
-        val v = layoutInflater.inflate(R.layout.dialog_app_picker, null)
-        val dialog = AlertDialog.Builder(this).setView(v).create()
-        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
-        val list = v.findViewById<ListView>(R.id.pickerList)
-        val search = v.findViewById<EditText>(R.id.pickerSearch)
-        val empty = v.findViewById<TextView>(R.id.pickerEmpty)
-        v.findViewById<GameListScrollbar>(R.id.pickerScrollbar).attachTo(list)
-        v.findViewById<View>(R.id.pickerCancel).setOnClickListener { dialog.dismiss() }
-
-        lifecycleScope.launch {
-            val installed = withContext(Dispatchers.IO) {
-                val mainIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-                packageManager.queryIntentActivities(mainIntent, 0)
-                    .map { it.activityInfo.packageName to it.loadLabel(packageManager).toString() }
-                    .distinctBy { it.first }
-                    .filter { it.first != packageName }
-                    .sortedBy { it.second.lowercase() }
+    private fun showAppPickerDialog() =
+        MainUtilityDialogs.showAppPickerDialog(this, ::loadAppIcon) { entry ->
+            if (games.none { it.packageName == entry.packageName }) {
+                games.add(entry)
+                AppPreferences.saveGames(this, games)
+                loadGamesAndRefresh()
             }
-            val shown = installed.toMutableList()
-            val adapter = object : BaseAdapter() {
-                override fun getCount(): Int = shown.size
-                override fun getItem(position: Int): Pair<String, String> = shown[position]
-                override fun getItemId(position: Int): Long = position.toLong()
-                override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
-                    val row = convertView ?: LayoutInflater.from(this@MainActivity).inflate(R.layout.item_app_picker, parent, false)
-                    val (pkg, label) = shown[position]
-                    row.findViewById<TextView>(R.id.appName).text = label
-                    row.findViewById<ImageView>(R.id.appIcon).setImageDrawable(loadAppIcon(pkg))
-                    return row
-                }
-            }
-            list.adapter = adapter
-            list.setOnItemClickListener { _, _, position, _ ->
-                val (pkg, label) = shown[position]
-                if (games.none { it.packageName == pkg }) {
-                    games.add(GameEntry(pkg, label))
-                    AppPreferences.saveGames(this@MainActivity, games)
-                    loadGamesAndRefresh()
-                }
-                dialog.dismiss()
-            }
-            empty.visibility = if (shown.isEmpty()) View.VISIBLE else View.GONE
-            search.addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-                override fun afterTextChanged(s: Editable?) {
-                    val q = s?.toString()?.trim()?.lowercase().orEmpty()
-                    shown.clear()
-                    shown.addAll(installed.filter { it.second.lowercase().contains(q) || it.first.lowercase().contains(q) })
-                    empty.visibility = if (shown.isEmpty()) View.VISIBLE else View.GONE
-                    adapter.notifyDataSetChanged()
-                }
-            })
         }
-        dialog.show()
-    }
 
-    private fun showAboutDialog() {
-        val v = layoutInflater.inflate(R.layout.dialog_about, null)
-        val dialog = AlertDialog.Builder(this).setView(v).create()
-        v.findViewById<TextView>(R.id.aboutVersion).text = getString(R.string.about_version, BuildConfig.VERSION_NAME)
-        v.findViewById<View>(R.id.btnAboutClose).setOnClickListener { dialog.dismiss() }
-        dialog.show()
-    }
+    private fun showAboutDialog() =
+        MainUtilityDialogs.showAboutDialog(this)
 
-    private fun showInputDevicesDialog() {
-        val v = layoutInflater.inflate(R.layout.dialog_input_devices, null)
-        val dialog = AlertDialog.Builder(this).setView(v).create()
-        val container = v.findViewById<LinearLayout>(R.id.inputDevicesContainer)
-        val empty = v.findViewById<View>(R.id.inputDevicesEmptyView)
-        val badge = v.findViewById<TextView>(R.id.inputDeviceBadge)
-        val devs = connectedPeripherals()
-        badge.text = if (devs.isEmpty()) getString(R.string.input_device_disconnected)
-        else getString(R.string.input_device_connected_count, devs.size)
-        empty.visibility = if (devs.isEmpty()) View.VISIBLE else View.GONE
-        devs.forEach { d ->
-            val tv = TextView(this).apply {
-                text = getString(R.string.input_device_list_item, d.name, d.id)
-                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.vdm_text))
-                setPadding(dp(8), dp(8), dp(8), dp(8))
-            }
-            container.addView(tv)
-        }
-        v.findViewById<View>(R.id.btnCloseInputDevices).setOnClickListener { dialog.dismiss() }
-        dialog.show()
-    }
+    private fun showInputDevicesDialog() =
+        MainUtilityDialogs.showInputDevicesDialog(this, connectedPeripherals())
 
     private fun showExportMappingsDialog(pkg: String) =
         MainSlotDialogs.showExportMappingsDialog(this, pkg, slotDialogHost)
@@ -1655,63 +1018,6 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         }.onFailure {
             Toast.makeText(this, R.string.open_website_failed, Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun simpleSeekListener(onChanged: (Int) -> Unit) = object : SeekBar.OnSeekBarChangeListener {
-        override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) = onChanged(progress)
-        override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
-        override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
-    }
-
-    private inner class PortraitGameAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-            val view = LayoutInflater.from(parent.context).inflate(R.layout.item_game_card, parent, false)
-            return object : RecyclerView.ViewHolder(view) {}
-        }
-
-        override fun getItemCount(): Int = games.size
-
-        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
-            val entry = games[position]
-            val v = holder.itemView
-            val active = AppPreferences.getActiveSlot(this@MainActivity, entry.packageName)
-            val count = AppPreferences.getSlotCount(this@MainActivity, entry.packageName)
-            val slotName = AppPreferences.getSlotName(this@MainActivity, entry.packageName, active)
-
-            v.findViewById<ImageView>(R.id.appIcon).setImageDrawable(loadAppIcon(entry.packageName))
-            v.findViewById<TextView>(R.id.appName).text = entry.label
-            v.findViewById<TextView>(R.id.appMeta).text = "$slotName ($count)"
-
-            v.findViewById<View>(R.id.launchButton).setOnClickListener { launchGame(entry) }
-            v.findViewById<View>(R.id.btnMappings).setOnClickListener { showSlotManagerDialog(entry.packageName) }
-            v.findViewById<View>(R.id.btnGraphics).setOnClickListener { showPortraitGraphicsDialog(entry) }
-            v.findViewById<View>(R.id.btnLaunchOptions).setOnClickListener { showLaunchOptionsDialog(entry.packageName) }
-            v.findViewById<View>(R.id.removeButton).setOnClickListener { confirmRemoveGame(entry) }
-        }
-    }
-
-    private inner class CarouselGameAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-            val view = LayoutInflater.from(parent.context).inflate(R.layout.item_game_carousel, parent, false)
-            return object : RecyclerView.ViewHolder(view) {}
-        }
-
-        override fun getItemCount(): Int = games.size
-
-        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
-            val entry = games[position]
-            val v = holder.itemView
-            v.findViewById<ImageView>(R.id.carouselAppIcon).setImageDrawable(loadAppIcon(entry.packageName))
-            v.setOnClickListener {
-                if (position == selectedGameIndex) {
-                    openLandscapeOptions(entry)
-                } else {
-                    selectedGameIndex = position
-                    updateSelectedGameLabel()
-                    smoothScrollCarouselTo(position)
-                }
-            }
         }
     }
 }
