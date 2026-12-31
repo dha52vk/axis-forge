@@ -63,7 +63,7 @@ import com.dha.axisforge.engine.EvdevKeyMapper
 import com.dha.axisforge.graphics.AngleTextureManager
 import com.dha.axisforge.ui.widget.GameListScrollbar
 import com.dha.axisforge.ui.widget.dp
-import com.dha.axisforge.graphics.DiagnosticsLogger
+import com.dha.axisforge.service.DiagnosticsLogger
 import com.dha.axisforge.graphics.DisplayColorManager
 import com.dha.axisforge.graphics.ResolutionDpiManager
 import com.dha.axisforge.model.AppPreferences
