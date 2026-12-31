@@ -62,7 +62,7 @@ data class FpsCameraConfig(
     val invertX: Boolean = false,
     val invertY: Boolean = false,
     val triggerKey: String = "KEY_RIGHT_MOUSE",
-    val resistanceRatio: Float = 0.5f,
+    val resistanceRatio: Float = 50.0f,
     val edgeResetMode: Int = 0,
     val mousePollingRate: Int = 250,
     val resistanceRatioY: Float = 0.0f,
@@ -115,8 +115,8 @@ data class FpsCameraConfig(
             val baseSens = json.optDouble("sensitivity", 1.0).toFloat()
             val sensX = json.optDouble("sensitivityX", baseSens.toDouble()).toFloat()
             val sensY = json.optDouble("sensitivityY", baseSens.toDouble()).toFloat()
-            val resistanceOff = json.optBoolean("resistanceOff", false)
-            val resistX = if (resistanceOff) 0f else json.optDouble("resistanceRatio", 0.5).toFloat()
+            val resistanceOff = json.optBoolean("resistanceOff", true)
+            val resistX = if (resistanceOff) 0f else json.optDouble("resistanceRatio", 50.0).toFloat()
             val resistanceOffY = json.optBoolean("resistanceOffY", true)
             val resistY = if (resistanceOffY) 0f else json.optDouble("resistanceRatioY", 50.0).toFloat()
             val legacyEdge = json.optBoolean("edgeResetEnabled", false)

@@ -321,7 +321,7 @@ Default [ms]: 50"</string>
     <string name="reset">Reset</string>
     <string name="resistance_description">"OFF = No Resistance
 Lower = Lighter Response
-Higher = Heavier Response"</string>
+Higher = Heavier Response (typical: 50–80)"</string>
     <string name="resolution_added">Added %1$d X %2$d DPI: %3$d</string>
     <string name="resolution_deleted">Resolution deleted</string>
     <string name="resolution_downscale">Texture resolution</string>

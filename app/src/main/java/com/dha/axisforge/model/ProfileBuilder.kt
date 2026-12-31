@@ -65,8 +65,8 @@ object ProfileBuilder {
             }
         }
 
-        val resistOffX = kp.getBoolean(KeyPositionManager.fpsResistanceOffKey(pkg, slot), false)
-        val resistX = if (resistOffX) 0f else kp.getFloat(KeyPositionManager.fpsResistanceKey(pkg, slot), 0.5f)
+        val resistOffX = kp.getBoolean(KeyPositionManager.fpsResistanceOffKey(pkg, slot), true)
+        val resistX = if (resistOffX) 0f else kp.getFloat(KeyPositionManager.fpsResistanceKey(pkg, slot), 50.0f)
         val resistOffY = kp.getBoolean(KeyPositionManager.fpsResistanceOffYKey(pkg, slot), true)
         val resistY = if (resistOffY) 0f else kp.getFloat(KeyPositionManager.fpsResistanceYKey(pkg, slot), 50.0f)
 

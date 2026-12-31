@@ -304,7 +304,7 @@ onrelease — các dòng sau chạy khi nhả"</string>
     <string name="reset">Đặt lại</string>
     <string name="resistance_description">"Tắt: Không kháng
 Thấp: Nhẹ hơn
-Cao: Nặng hơn"</string>
+Cao: Nặng hơn (phổ biến: 50–80)"</string>
     <string name="resolution_added">Đã thêm %1$d X %2$d DPI: %3$d</string>
     <string name="resolution_deleted">Đã xóa độ phân giải</string>
     <string name="resolution_downscale">Độ phân giải texture</string>

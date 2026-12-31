@@ -69,7 +69,8 @@ object FpsLookMath {
 
             val factorY = if (resY > 0f && dy != 0) {
                 val rawDtY = (nowNs - lastMouseYNs).coerceAtLeast(1L)
-                val dtY = if (rawDtY in (targetPeriod / 2)..(3 * targetPeriod + 1_000_000L)) rawDtY else targetPeriod
+                val minDtY = if (cfg.mousePollingRate > 0) targetPeriod / 2 else 250_000L
+                val dtY = if (rawDtY in minDtY..(3 * targetPeriod + 1_000_000L)) rawDtY else targetPeriod
                 val velY = abs(dy) * 1_000_000f / max(1L, dtY)
                 val vNorm = velY / 300f
                 (1f / (1f + (resY / 150f) * 20f * 48f * vNorm * vNorm)).coerceIn(0f, 1f)

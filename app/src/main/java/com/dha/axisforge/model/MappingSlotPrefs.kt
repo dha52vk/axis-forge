@@ -283,7 +283,7 @@ object MappingSlotPrefs {
             if (!slotObj.has("fps_trigger")) slotObj.put("fps_trigger", kp.getString(KeyPositionManager.fpsTriggerKey(pkg, slot), "KEY_RIGHT_MOUSE"))
             if (!slotObj.has("fps_sens_x")) slotObj.put("fps_sens_x", kp.getFloat(KeyPositionManager.fpsSensXKey(pkg, slot), 1.0f).toDouble())
             if (!slotObj.has("fps_sens_y")) slotObj.put("fps_sens_y", kp.getFloat(KeyPositionManager.fpsSensYKey(pkg, slot), 1.0f).toDouble())
-            if (!slotObj.has("fps_resistance")) slotObj.put("fps_resistance", kp.getFloat(KeyPositionManager.fpsResistanceKey(pkg, slot), 0.5f).toDouble())
+            if (!slotObj.has("fps_resistance")) slotObj.put("fps_resistance", kp.getFloat(KeyPositionManager.fpsResistanceKey(pkg, slot), 50.0f).toDouble())
             if (!slotObj.has("fps_resistance_y")) slotObj.put("fps_resistance_y", kp.getFloat(KeyPositionManager.fpsResistanceYKey(pkg, slot), 50.0f).toDouble())
             if (!slotObj.has("fps_edge_reset_mode")) slotObj.put("fps_edge_reset_mode", kp.getInt(KeyPositionManager.fpsEdgeResetModeKey(pkg, slot), 0))
             if (!slotObj.has("fps_cursor_restore_mode")) slotObj.put("fps_cursor_restore_mode", kp.getInt(KeyPositionManager.fpsCursorRestoreModeKey(pkg, slot), 0))

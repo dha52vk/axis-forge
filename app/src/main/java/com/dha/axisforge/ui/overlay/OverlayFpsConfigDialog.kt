@@ -56,7 +56,7 @@ object OverlayFpsConfigDialog {
         var adsEnabled = kp.getBoolean(KeyPositionManager.slotKey(pkg, "fps_ads_enabled", activeSlot), false)
         var adsKey = kp.getString(KeyPositionManager.slotKey(pkg, "fps_ads_key", activeSlot), "BTN_RIGHT") ?: "BTN_RIGHT"
         var adsMode = kp.getInt(KeyPositionManager.slotKey(pkg, "fps_ads_mode", activeSlot), 0).coerceIn(0, 2)
-        var resXOn = !kp.getBoolean(KeyPositionManager.fpsResistanceOffKey(pkg, activeSlot), false)
+        var resXOn = !kp.getBoolean(KeyPositionManager.fpsResistanceOffKey(pkg, activeSlot), true)
         var resYOn = !kp.getBoolean(KeyPositionManager.fpsResistanceOffYKey(pkg, activeSlot), true)
         var idleRecenter = kp.getBoolean(KeyPositionManager.slotKey(pkg, "fps_idle_recenter", activeSlot), false)
         val initialIdleMs = kp.getInt(KeyPositionManager.slotKey(pkg, "fps_idle_recenter_ms", activeSlot), 120).coerceIn(50, 5000)
@@ -479,7 +479,7 @@ object OverlayFpsConfigDialog {
         val etResX = makeInlineResistanceRow(
             loc.getString(R.string.fix_x_sensivity),
             resXOn,
-            kp.getFloat(KeyPositionManager.fpsResistanceKey(pkg, activeSlot), 0.5f)
+            kp.getFloat(KeyPositionManager.fpsResistanceKey(pkg, activeSlot), 50.0f)
         ) { resXOn = it }
         val etResY = makeInlineResistanceRow(
             loc.getString(R.string.fix_y_sensivity),
@@ -642,7 +642,7 @@ object OverlayFpsConfigDialog {
             val parsedAdsY = etAdsY.text.toString().toFloatOrNull() ?: 0.6f
             val parsedFireY = etFireY.text.toString().toFloatOrNull() ?: 1.5f
             val parsedIdleMs = (etIdleMs.text.toString().toIntOrNull() ?: idleDelayMs).coerceIn(50, 5000)
-            val parsedResX = etResX.text.toString().toFloatOrNull() ?: 0.5f
+            val parsedResX = etResX.text.toString().toFloatOrNull() ?: 50.0f
             val parsedResY = etResY.text.toString().toFloatOrNull() ?: 50.0f
             val targetSlots = if (applyAllMappings) {
                 (1..AppPreferences.getSlotCount(appCtx, pkg).coerceAtLeast(1)).toList()
