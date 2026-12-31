@@ -103,6 +103,9 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
     private lateinit var btnPermissions: View
     private lateinit var tvPermissionsBadge: TextView
     private lateinit var emptyHint: TextView
+    private var resetResolutionBar: View? = null
+    private var tvResolutionOverrideStatus: TextView? = null
+    private var btnResetResolution: View? = null
 
     // Portrait views
     private var gameRecycler: RecyclerView? = null
@@ -158,8 +161,11 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         runOnUiThread { updatePermissionUI() }
     }
 
-    private val shizukuConnListener: (Boolean) -> Unit = {
-        runOnUiThread { updatePermissionUI() }
+    private val shizukuConnListener: (Boolean) -> Unit = { connected ->
+        runOnUiThread {
+            updatePermissionUI()
+            if (connected) refreshResolutionOverrideUI()
+        }
     }
 
     private val exportMappingLauncher = registerForActivityResult(
@@ -367,6 +373,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         updatePermissionUI()
         updatePeripheralUI()
         ShizukuServiceManager.bind(this)
+        refreshResolutionOverrideUI()
     }
 
     override fun onPause() {
@@ -492,6 +499,11 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         btnPermissions = findViewById(R.id.btnPermissions)
         tvPermissionsBadge = findViewById(R.id.tvPermissionsBadge)
         emptyHint = findViewById(R.id.emptyHint)
+        resetResolutionBar = findViewById(R.id.resetResolutionBar)
+        tvResolutionOverrideStatus = findViewById(R.id.tvResolutionOverrideStatus)
+        btnResetResolution = findViewById<View>(R.id.btnResetResolution)?.apply {
+            setOnClickListener { resetDisplayResolution() }
+        }
 
         findViewById<View>(R.id.addButton).setOnClickListener { showAppPickerDialog() }
         findViewById<View>(R.id.inputDeviceRow).setOnClickListener { showInputDevicesDialog() }
@@ -560,6 +572,41 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
     private fun setupHeader() {
         findViewById<View>(R.id.btnSettings).setOnClickListener { showSettingsDialog() }
         findViewById<View>(R.id.btnAbout).setOnClickListener { showAboutDialog() }
+    }
+
+    private fun refreshResolutionOverrideUI() {
+        lifecycleScope.launch(Dispatchers.IO) {
+            val state = ResolutionDpiManager.queryOverrideState()
+            withContext(Dispatchers.Main) {
+                if (isFinishing || isDestroyed) return@withContext
+                val vis = if (state.isOverridden) View.VISIBLE else View.GONE
+                resetResolutionBar?.visibility = vis
+                btnResetResolution?.visibility = vis
+                if (state.isOverridden) {
+                    val parts = listOfNotNull(state.sizeLabel, state.density?.let { "$it DPI" })
+                    tvResolutionOverrideStatus?.text =
+                        if (parts.isNotEmpty()) parts.joinToString(" · ")
+                        else getString(R.string.resolution_override_label)
+                }
+            }
+        }
+    }
+
+    private fun resetDisplayResolution() {
+        btnResetResolution?.isEnabled = false
+        lifecycleScope.launch(Dispatchers.IO) {
+            val ok = ResolutionDpiManager.reset()
+            withContext(Dispatchers.Main) {
+                if (isFinishing || isDestroyed) return@withContext
+                btnResetResolution?.isEnabled = true
+                Toast.makeText(
+                    this@MainActivity,
+                    getString(if (ok) R.string.resolution_reset_done else R.string.resolution_reset_failed),
+                    Toast.LENGTH_SHORT
+                ).show()
+                refreshResolutionOverrideUI()
+            }
+        }
     }
 
     private fun smoothScrollCarouselTo(position: Int) {

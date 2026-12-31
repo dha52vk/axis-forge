@@ -306,6 +306,10 @@ Cao: Nặng hơn"</string>
     <string name="resolution_saved">Đã lưu độ phân giải: %1$d X %2$d DPI: %3$d</string>
     <string name="resolution_scale_value">%1$d%%</string>
     <string name="resolution_set_default">Đã đặt độ phân giải về Mặc định</string>
+    <string name="resolution_reset_button">Đặt lại độ phân giải</string>
+    <string name="resolution_override_label">Độ phân giải tùy chỉnh</string>
+    <string name="resolution_reset_done">Đã đặt lại độ phân giải mặc định</string>
+    <string name="resolution_reset_failed">Không thể đặt lại độ phân giải</string>
     <string name="resolution_size_format">%1$d X %2$d</string>
     <string name="save">Lưu</string>
     <string name="search_app">Tìm ứng dụng</string>

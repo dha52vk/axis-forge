@@ -5,6 +5,27 @@ import com.dha.axisforge.service.ShizukuServiceManager
 
 object ResolutionDpiManager {
     private val PHYSICAL_SIZE_REGEX = Regex("""Physical size:\s*(\d+)x(\d+)""")
+    private val OVERRIDE_SIZE_REGEX = Regex("""Override size:\s*(\d+)x(\d+)""")
+    private val OVERRIDE_DENSITY_REGEX = Regex("""Override density:\s*(\d+)""")
+
+    data class OverrideState(
+        val isOverridden: Boolean,
+        val sizeLabel: String? = null,
+        val density: Int? = null
+    )
+
+    fun queryOverrideState(): OverrideState {
+        val out = ShizukuServiceManager.executeShell("wm size && wm density")
+        val sizeMatch = OVERRIDE_SIZE_REGEX.find(out)
+        val densityMatch = OVERRIDE_DENSITY_REGEX.find(out)
+        val sizeLabel = sizeMatch?.let { "${it.groupValues[1]}x${it.groupValues[2]}" }
+        val density = densityMatch?.groupValues?.get(1)?.toIntOrNull()
+        return OverrideState(
+            isOverridden = sizeLabel != null || density != null,
+            sizeLabel = sizeLabel,
+            density = density
+        )
+    }
 
     fun apply(preset: ResolutionPreset): Boolean {
         val longSide = maxOf(preset.width, preset.height)
