@@ -235,49 +235,12 @@ object OverlayMacroDialog {
         val visualList = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
 
         fun makeCompactNumberInput(initialVal: Int, widthDp: Int, onChange: (Int) -> Unit): EditText =
-            EditText(ctx).apply {
-                setText(initialVal.toString())
-                setTextColor(palette.textPrimary)
-                setHintTextColor(palette.textMuted)
-                textSize = 12f
-                typeface = Typeface.MONOSPACE
-                fontFeatureSettings = "tnum"
-                inputType = InputType.TYPE_CLASS_NUMBER
-                gravity = Gravity.CENTER
-                isSingleLine = true
-                background = palette.makeCardBg(palette.bgSurface, 0, palette.strokeSubtle, 1)
-                setPadding(dp(4), 0, dp(4), 0)
-                layoutParams = LinearLayout.LayoutParams(dp(widthDp), dp(32))
-                addTextChangedListener(object : TextWatcher {
-                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-                    override fun afterTextChanged(s: Editable?) {
-                        s?.toString()?.toIntOrNull()?.let(onChange)
-                    }
-                })
-            }
+            buildCompactNumberInput(ctx, palette, initialVal, widthDp, onChange)
 
-        fun makeMiniLabel(textStr: String): TextView = TextView(ctx).apply {
-            text = textStr
-            setTextColor(palette.textMuted)
-            textSize = 12f
-            setPadding(dp(4), 0, dp(4), 0)
-        }
+        fun makeMiniLabel(textStr: String): TextView = buildMiniLabel(ctx, palette, textStr)
 
-        fun makeInlinePickBtn(onPick: () -> Unit): TextView = TextView(ctx).apply {
-            text = loc.getString(R.string.macro_pick_short)
-            setTextColor(palette.accentPrimary)
-            textSize = 12f
-            typeface = mediumType
-            gravity = Gravity.CENTER
-            background = palette.makeCardBg(0x26D9923B.toInt(), 0, palette.accentForge, 1)
-            setPadding(dp(8), 0, dp(8), 0)
-            isClickable = true
-            isFocusable = true
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(32))
-                .apply { marginStart = dp(6) }
-            setOnClickListener { onPick() }
-        }
+        fun makeInlinePickBtn(onPick: () -> Unit): TextView =
+            buildInlinePickBtn(ctx, loc, palette, mediumType, onPick)
 
         fun launchVisualPicker(onPickedCoords: (Int, Int) -> Unit) {
             host.dismissActiveDialog()
@@ -294,232 +257,21 @@ object OverlayMacroDialog {
             )
         }
 
-        fun showMacroTemplatesDialog() {
-            val phFire = loc.getString(R.string.macro_ph_fire)
-            val phFireLeft = loc.getString(R.string.macro_ph_fire_left)
-            val phSwitch = loc.getString(R.string.macro_ph_switch_gun)
-            val phScope = loc.getString(R.string.macro_ph_scope)
-            val phGloo = loc.getString(R.string.macro_ph_gloo)
-            val phReload = loc.getString(R.string.macro_ph_reload)
-
-            val templates = listOf(
-                Triple(
-                    "0. ${loc.getString(R.string.macro_tpl_reset_mouse)}",
-                    "mouse off → onrelease → mouse on",
-                    "mouse off\nonrelease\nmouse on"
-                ),
-                Triple(
-                    "1. ${loc.getString(R.string.macro_tpl_sniper_far)}",
-                    "loop 0 · [$phFire] · 20ms · [$phSwitch] · [$phScope] · 770ms",
-                    "loop 0\ntap [$phFire]\nsleep 20\ntap [$phSwitch]\ntap [$phScope]\nsleep 770\nendloop"
-                ),
-                Triple(
-                    "2. ${loc.getString(R.string.macro_tpl_sniper_close)}",
-                    "loop 0 · [$phFireLeft] · 200ms · [$phSwitch] · 770ms",
-                    "loop 0\ntap [$phFireLeft]\nsleep 200\ntap [$phSwitch]\nsleep 770\nendloop"
-                ),
-                Triple(
-                    "3. ${loc.getString(R.string.macro_tpl_spam_gloo)}",
-                    "loop 0 · [$phGloo] · 50ms",
-                    "loop 0\ntap [$phGloo]\nsleep 50\nendloop"
-                ),
-                Triple(
-                    "4. ${loc.getString(R.string.macro_tpl_m590)}",
-                    "loop 0 · [$phFire] · [$phReload]",
-                    "loop 0\ntap [$phFire]\ntap [$phReload]\nendloop"
-                ),
-                Triple(
-                    "5. ${loc.getString(R.string.macro_tpl_hawk)}",
-                    "loop 0 · [$phFire] · 250ms · [$phFire] · 50ms · [$phReload] · 20ms · [$phScope] · 1000ms",
-                    "loop 0\ntap [$phFire]\nsleep 250\ntap [$phFire]\nsleep 50\ntap [$phReload]\nsleep 20\ntap [$phScope]\nsleep 1000\nendloop"
-                )
-            )
-
-            val tplRoot = LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
-                background = palette.makeCardBg(palette.bgSurface, 0, palette.strokeSubtle, 1)
-                setPadding(dp(16), dp(12), dp(16), dp(12))
+        btnTemplates.setOnClickListener {
+            OverlayMacroTemplatesDialog.show(ctx, loc, palette, mediumType) { scriptText ->
+                blocks.clear()
+                blocks.addAll(MacroScriptCodec.parse(scriptText))
+                etScript.setText(scriptText)
+                etScript.setSelection(scriptText.length)
+                rebuildVisualBlocks()
             }
-            val tplDlg = AlertDialog.Builder(ctx).setView(tplRoot).create()
-            tplDlg.window?.setBackgroundDrawableResource(android.R.color.transparent)
-
-            val tplHeader = LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, 0, 0, dp(8))
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40))
-            }
-            tplHeader.addView(TextView(ctx).apply {
-                text = loc.getString(R.string.macro_templates_title)
-                setTextColor(palette.textPrimary)
-                textSize = 16f
-                typeface = mediumType
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            })
-            tplHeader.addView(ImageView(ctx).apply {
-                setImageResource(R.drawable.ic_af_close)
-                setColorFilter(palette.textMuted)
-                setPadding(dp(8), dp(8), dp(8), dp(8))
-                contentDescription = loc.getString(R.string.close)
-                layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
-                setOnClickListener { tplDlg.dismiss() }
-            })
-            tplRoot.addView(tplHeader)
-            tplRoot.addView(View(ctx).apply {
-                setBackgroundColor(palette.strokeSubtle)
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1))
-                    .apply { bottomMargin = dp(8) }
-            })
-            tplRoot.addView(TextView(ctx).apply {
-                text = loc.getString(R.string.macro_templates_hint)
-                setTextColor(palette.textMuted)
-                textSize = 12f
-                setPadding(0, 0, 0, dp(8))
-            })
-
-            val tplScroll = ScrollView(ctx).apply { isVerticalScrollBarEnabled = false }
-            val tplList = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-            templates.forEach { (title, summary, scriptText) ->
-                val row = LinearLayout(ctx).apply {
-                    orientation = LinearLayout.VERTICAL
-                    background = palette.makeCardBg(palette.bgElevated, 0, palette.strokeSubtle, 1)
-                    setPadding(dp(12), dp(8), dp(12), dp(8))
-                    isClickable = true
-                    isFocusable = true
-                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-                        .apply { bottomMargin = dp(6) }
-                    addView(TextView(ctx).apply {
-                        text = title
-                        setTextColor(palette.textPrimary)
-                        textSize = 13f
-                        typeface = mediumType
-                        maxLines = 1
-                        ellipsize = TextUtils.TruncateAt.END
-                    })
-                    addView(TextView(ctx).apply {
-                        text = summary
-                        setTextColor(palette.textMuted)
-                        textSize = 11f
-                        typeface = Typeface.MONOSPACE
-                        fontFeatureSettings = "tnum"
-                        maxLines = 2
-                        ellipsize = TextUtils.TruncateAt.END
-                        setPadding(0, dp(2), 0, 0)
-                    })
-                    setOnClickListener {
-                        blocks.clear()
-                        blocks.addAll(MacroScriptCodec.parse(scriptText))
-                        etScript.setText(scriptText)
-                        etScript.setSelection(scriptText.length)
-                        rebuildVisualBlocks()
-                        tplDlg.dismiss()
-                    }
-                }
-                tplList.addView(row)
-            }
-            tplScroll.addView(tplList)
-            tplRoot.addView(tplScroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-
-            tplDlg.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
-            tplDlg.show()
         }
-        btnTemplates.setOnClickListener { showMacroTemplatesDialog() }
 
         fun showAddCommandDialog() {
-            val addRoot = LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
-                background = palette.makeCardBg(palette.bgSurface, 0, palette.strokeSubtle, 1)
-                setPadding(dp(16), dp(12), dp(16), dp(12))
-            }
-            val addDlg = AlertDialog.Builder(ctx).setView(addRoot).create()
-            addDlg.window?.setBackgroundDrawableResource(android.R.color.transparent)
-
-            val addHeader = LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, 0, 0, dp(8))
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40))
-            }
-            addHeader.addView(TextView(ctx).apply {
-                text = loc.getString(R.string.macro_add_title)
-                setTextColor(palette.textPrimary)
-                textSize = 16f
-                typeface = mediumType
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            })
-            addHeader.addView(ImageView(ctx).apply {
-                setImageResource(R.drawable.ic_af_close)
-                setColorFilter(palette.textMuted)
-                setPadding(dp(8), dp(8), dp(8), dp(8))
-                contentDescription = loc.getString(R.string.close)
-                layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
-                setOnClickListener { addDlg.dismiss() }
-            })
-            addRoot.addView(addHeader)
-            addRoot.addView(View(ctx).apply {
-                setBackgroundColor(palette.strokeSubtle)
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1))
-                    .apply { bottomMargin = dp(8) }
-            })
-
-            val cx = (host.screenWidth / 2).coerceAtLeast(100)
-            val cy = (host.screenHeight / 2).coerceAtLeast(100)
-            val options: List<Pair<String, () -> Unit>> = listOf(
-                loc.getString(R.string.macro_cmd_tap) to { blocks.add(MacroBlock.Tap(cx, cy, 50)) },
-                loc.getString(R.string.macro_cmd_swipe) to { blocks.add(MacroBlock.Swipe(cx, cy + 80, cx, (cy - 120).coerceAtLeast(0), 80)) },
-                loc.getString(R.string.macro_cmd_sleep) to { blocks.add(MacroBlock.Sleep(50)) },
-                loc.getString(R.string.macro_cmd_mouse) to { blocks.add(MacroBlock.Mouse("off", 0)) },
-                loc.getString(R.string.macro_cmd_keydown) to { blocks.add(MacroBlock.KeyDown("KEY_SPACE")) },
-                loc.getString(R.string.macro_cmd_keyup) to { blocks.add(MacroBlock.KeyUp("KEY_SPACE")) },
-                loc.getString(R.string.macro_cmd_loop) to {
-                    blocks.add(MacroBlock.Loop(0))
-                    blocks.add(MacroBlock.EndLoop)
-                },
-                loc.getString(R.string.macro_cmd_swmap) to { blocks.add(MacroBlock.SwitchMap(1)) },
-                loc.getString(R.string.macro_cmd_onrelease) to { blocks.add(MacroBlock.OnRelease) }
-            )
-
-            var r = 0
-            while (r < options.size) {
-                val row = LinearLayout(ctx).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-                        .apply { bottomMargin = dp(6) }
-                }
-                for (c in 0..1) {
-                    val item = options.getOrNull(r + c)
-                    if (item != null) {
-                        val (title, action) = item
-                        row.addView(TextView(ctx).apply {
-                            text = title
-                            setTextColor(palette.textPrimary)
-                            textSize = 13f
-                            typeface = mediumType
-                            gravity = Gravity.CENTER
-                            background = palette.makeCardBg(palette.bgElevated, 0, palette.strokeSubtle, 1)
-                            isClickable = true
-                            isFocusable = true
-                            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply {
-                                if (c == 0) marginEnd = dp(4) else marginStart = dp(4)
-                            }
-                            setOnClickListener {
-                                action()
-                                addDlg.dismiss()
-                                rebuildVisualBlocks()
-                            }
-                        })
-                    } else {
-                        row.addView(View(ctx).apply {
-                            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4) }
-                        })
-                    }
-                }
-                addRoot.addView(row)
-                r += 2
-            }
-
-            addDlg.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
-            addDlg.show()
+            OverlayMacroCommandDialog.show(
+                ctx, loc, palette, mediumType,
+                host.screenWidth, host.screenHeight, blocks
+            ) { rebuildVisualBlocks() }
         }
 
         rebuildVisualBlocks = {
@@ -1041,5 +793,64 @@ object OverlayMacroDialog {
         root.addView(footer)
 
         host.showManagedDialog(dlg)
+    }
+
+    private fun buildCompactNumberInput(
+        ctx: Context,
+        palette: OverlayThemePalette,
+        initialVal: Int,
+        widthDp: Int,
+        onChange: (Int) -> Unit
+    ): EditText = EditText(ctx).apply {
+        val dp = palette::dp
+        setText(initialVal.toString())
+        setTextColor(palette.textPrimary)
+        setHintTextColor(palette.textMuted)
+        textSize = 12f
+        typeface = Typeface.MONOSPACE
+        fontFeatureSettings = "tnum"
+        inputType = InputType.TYPE_CLASS_NUMBER
+        gravity = Gravity.CENTER
+        isSingleLine = true
+        background = palette.makeCardBg(palette.bgSurface, 0, palette.strokeSubtle, 1)
+        setPadding(dp(4), 0, dp(4), 0)
+        layoutParams = LinearLayout.LayoutParams(dp(widthDp), dp(32))
+        addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) {
+                s?.toString()?.toIntOrNull()?.let(onChange)
+            }
+        })
+    }
+
+    private fun buildMiniLabel(ctx: Context, palette: OverlayThemePalette, textStr: String): TextView =
+        TextView(ctx).apply {
+            text = textStr
+            setTextColor(palette.textMuted)
+            textSize = 12f
+            setPadding(palette.dp(4), 0, palette.dp(4), 0)
+        }
+
+    private fun buildInlinePickBtn(
+        ctx: Context,
+        loc: Context,
+        palette: OverlayThemePalette,
+        mediumType: Typeface,
+        onPick: () -> Unit
+    ): TextView = TextView(ctx).apply {
+        val dp = palette::dp
+        text = loc.getString(R.string.macro_pick_short)
+        setTextColor(palette.accentPrimary)
+        textSize = 12f
+        typeface = mediumType
+        gravity = Gravity.CENTER
+        background = palette.makeCardBg(0x26D9923B.toInt(), 0, palette.accentForge, 1)
+        setPadding(dp(8), 0, dp(8), 0)
+        isClickable = true
+        isFocusable = true
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(32))
+            .apply { marginStart = dp(6) }
+        setOnClickListener { onPick() }
     }
 }
