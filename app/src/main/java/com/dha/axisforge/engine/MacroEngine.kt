@@ -64,12 +64,17 @@ class MacroEngine(
             created
         }
         executor.execute {
+            val heldKeys = mutableSetOf<String>()
             try {
                 do {
                     run.retriggered.set(false)
-                    executeBlock(run.runId, pressLines, run.cancelled, run.keyHeld, stopOnRelease = false)
+                    executeBlock(run.runId, pressLines, run.cancelled, run.keyHeld, stopOnRelease = false, heldKeys = heldKeys)
                 } while (!run.cancelled.get() && run.keyHeld.get() && run.retriggered.get())
             } finally {
+                if (run.cancelled.get() && heldKeys.isNotEmpty()) {
+                    heldKeys.toList().forEach { callbacks.keyUp(it) }
+                    heldKeys.clear()
+                }
                 synchronized(activeMacros) {
                     if (activeMacros[normKey] === run) activeMacros.remove(normKey)
                     runningTasks.remove(run.cancelled)
@@ -94,9 +99,14 @@ class MacroEngine(
                 }
             }
             executor.execute {
+                val heldKeys = mutableSetOf<String>()
                 try {
-                    executeBlock(relRunId, releaseLines, relCancelled, AtomicBoolean(false), stopOnRelease = false)
+                    executeBlock(relRunId, releaseLines, relCancelled, AtomicBoolean(false), stopOnRelease = false, heldKeys = heldKeys)
                 } finally {
+                    if (relCancelled.get() && heldKeys.isNotEmpty()) {
+                        heldKeys.toList().forEach { callbacks.keyUp(it) }
+                        heldKeys.clear()
+                    }
                     synchronized(activeMacros) {
                         if (activeReleaseMacros[normKey] === relCancelled) activeReleaseMacros.remove(normKey)
                         runningTasks.remove(relCancelled)
@@ -141,7 +151,8 @@ class MacroEngine(
         lines: List<String>,
         cancelled: AtomicBoolean,
         keyHeld: AtomicBoolean,
-        stopOnRelease: Boolean
+        stopOnRelease: Boolean,
+        heldKeys: MutableSet<String>
     ) {
         fun shouldContinue(): Boolean = !cancelled.get() && (!stopOnRelease || keyHeld.get())
         var i = 0
@@ -163,7 +174,7 @@ class MacroEngine(
                     while (!cancelled.get() && (!loopStopOnRelease || keyHeld.get()) && (isHoldLoop || count < maxIterations)) {
                         // Let the started iteration finish its full body (including any trailing sleep cooldown)
                         // while activeMacros stays locked; keyHeld is checked before starting the next iteration.
-                        executeBlock(runId, body, cancelled, keyHeld, stopOnRelease = false)
+                        executeBlock(runId, body, cancelled, keyHeld, stopOnRelease = false, heldKeys = heldKeys)
                         count++
                         if (isHoldLoop && body.isEmpty()) break
                     }
@@ -215,11 +226,19 @@ class MacroEngine(
                     i++
                 }
                 "keydown" -> {
-                    tokens.getOrNull(1)?.let { callbacks.keyDown(EvdevKeyMapper.normalize(it)) }
+                    tokens.getOrNull(1)?.let {
+                        val k = EvdevKeyMapper.normalize(it)
+                        heldKeys.add(k)
+                        callbacks.keyDown(k)
+                    }
                     i++
                 }
                 "keyup" -> {
-                    tokens.getOrNull(1)?.let { callbacks.keyUp(EvdevKeyMapper.normalize(it)) }
+                    tokens.getOrNull(1)?.let {
+                        val k = EvdevKeyMapper.normalize(it)
+                        heldKeys.remove(k)
+                        callbacks.keyUp(k)
+                    }
                     i++
                 }
                 else -> i++

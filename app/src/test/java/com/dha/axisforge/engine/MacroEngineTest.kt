@@ -146,4 +146,33 @@ class MacroEngineTest {
         Thread.sleep(150)
         assertTrue("Loop should stop shortly after stopAll()", tapCount.get() <= afterStop + 1)
     }
+
+    @Test
+    fun stopAll_releasesHeldKeyDownFromCancelledMacro() {
+        val keyDownLatch = CountDownLatch(1)
+        val keyUpLatch = CountDownLatch(1)
+        val callbacks = object : MacroEngine.Callbacks {
+            override fun tapPoints(runId: Long, points: List<Pair<Float, Float>>, durationMs: Long) = Unit
+            override fun swipePoints(runId: Long, points: List<Pair<Float, Float>>, durationMs: Long) = Unit
+            override fun keyDown(key: String) {
+                if (key == "KEY_A") keyDownLatch.countDown()
+            }
+            override fun keyUp(key: String) {
+                if (key == "KEY_A") keyUpLatch.countDown()
+            }
+            override fun mouseAction(action: String, delayMs: Long) = Unit
+            override fun switchMapping(targetSlot: Int) = Unit
+        }
+        val engine = MacroEngine(callbacks)
+        val script = """
+            keydown KEY_A
+            sleep 500
+            keyup KEY_A
+        """.trimIndent()
+
+        engine.onMacroKeyDown("KEY_F", script)
+        assertTrue("Expected keydown KEY_A", keyDownLatch.await(2, TimeUnit.SECONDS))
+        engine.stopAll()
+        assertTrue("Expected keyup KEY_A after stopAll()", keyUpLatch.await(2, TimeUnit.SECONDS))
+    }
 }
