@@ -52,3 +52,25 @@ Mọi màn hình, dialog, bottom sheet, hàng cài đặt, nút bấm và thành
   - Gom các thông số HUD (như Mapping name | FPS) trong một khung `0dp` duy nhất (`AF-HUD`, click-through), ngăn cách bằng divider dọc `1dp`; thứ tự Mapping bên trái, FPS bên phải.
   - Lưới bên trong menu overlay dùng `MATCH_PARENT` để tránh tràn chiều rộng (width overflow).
   - Animation chỉ animate trên `alpha`, `translation` hoặc `scale`, dùng `PathInterpolator(0.22f, 1f, 0.36f, 1f)`.
+
+## Quy tắc Cấu trúc Class & Tách Trách nhiệm
+
+Mọi tính năng mới, bản sửa lỗi hoặc refactor đều phải giữ cấu trúc class gọn, tách trách nhiệm rõ ràng ngay từ đầu:
+
+- **Một file — một trách nhiệm (Single Responsibility)**:
+  - Mỗi class/object chỉ phụ trách một miền nghiệp vụ duy nhất; không gộp nhiều manager/controller không liên quan vào chung một file.
+  - `Activity` và `Service` (`MainActivity`, `FloatingOverlayService`, `VDMapperServiceImpl`) chỉ làm lớp điều phối lifecycle và gắn kết thành phần — **không nhồi thêm** dialog mới, logic lưu trữ/JSON, hay thuật toán vào các file đang vượt quá 500 dòng.
+  - Mỗi dialog hoặc nhóm overlay độc lập phải đặt thành file riêng trong `ui/main/` hoặc `ui/overlay/`, giao tiếp ngược lại qua `Host` interface (theo pattern của `OverlayMacroDialog` / `OverlayCrosshairDialog`).
+
+- **Giới hạn độ dài hàm & độ sâu lồng nhau**:
+  - Hàm mới không vượt quá ~60–80 dòng và tối đa 3 mức lồng (`if`/`when`/`for`/lambda). Nếu một hàm đảm nhận nhiều pha (dựng UI, xử lý sự kiện, chuyển đổi dữ liệu), phải tách thành các helper nhỏ có tên rõ nghĩa ngay lúc viết.
+  - Không viết nhiều local function hoặc sub-dialog lồng bên trong một hàm lớn; tách thành method `private` hoặc class/file riêng.
+
+- **Tách ranh giới UI / State / Storage**:
+  - Không đọc/ghi `SharedPreferences`, parse JSON hay gọi lệnh shell trực tiếp bên trong hàm dựng UI; đẩy sang tầng `model/`, `graphics/`, `engine/` hoặc `service/`.
+  - Model chỉ chứa dữ liệu và logic tuần tự hóa thực sự được dùng; không tạo boilerplate thừa (như `Parcelable` nếu không truyền qua IPC/Intent) và xóa ngay field/class không còn tham chiếu.
+
+- **Tổ chức package & chống lặp code**:
+  - Đặt file mới đúng package chức năng (`ui/main/`, `ui/overlay/`, `ui/widget/`, `model/`, `engine/`, `service/`, `graphics/`, `backup/`); không thêm file mới vào root package `com.dha.axisforge` (trừ entrypoint Android hoặc lớp JNI có gắn tên hàm C++).
+  - Trước khi viết tiện ích dùng chung (`dp`, kiểm tra thiết bị input, escape shell, listener seekbar...), kiểm tra và tái sử dụng helper sẵn có thay vì copy-paste giữa nhiều class.
+
