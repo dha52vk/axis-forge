@@ -1,5 +1,7 @@
 package com.dha.axisforge.engine
 
+import android.os.Build
+import android.view.InputDevice
 import android.view.KeyEvent
 
 object EvdevKeyMapper {
@@ -279,5 +281,20 @@ object EvdevKeyMapper {
         KeyEvent.KEYCODE_F11 -> "KEY_F11"
         KeyEvent.KEYCODE_F12 -> "KEY_F12"
         else -> null
+    }
+
+    fun isExternalMouseOrKeyboard(dev: InputDevice): Boolean {
+        if (dev.isVirtual) return false
+        if (Build.VERSION.SDK_INT >= 29 && !dev.isExternal) return false
+        val src = dev.sources
+        val isTouchscreen = (src and InputDevice.SOURCE_TOUCHSCREEN) == InputDevice.SOURCE_TOUCHSCREEN
+        val isMouse = (src and InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE && !isTouchscreen
+        val isKbd = (src and InputDevice.SOURCE_KEYBOARD) == InputDevice.SOURCE_KEYBOARD &&
+            dev.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC
+        val name = dev.name.lowercase()
+        val ignored = name.contains("gpio") || name.contains("pwrkey") || name.contains("kpd") ||
+            name.contains("headset") || name.contains("fingerprint") || name.contains("uinput") ||
+            name.contains("virtual")
+        return (isMouse || isKbd) && !ignored
     }
 }

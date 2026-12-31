@@ -63,6 +63,7 @@ import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import com.dha.axisforge.engine.EvdevKeyMapper
 import com.dha.axisforge.engine.MacroBlock
+import com.dha.axisforge.ui.widget.dp
 import com.dha.axisforge.engine.MacroEngine
 import com.dha.axisforge.engine.MacroScriptCodec
 import com.dha.axisforge.graphics.AngleTextureManager
@@ -229,21 +230,6 @@ class FloatingOverlayService : Service() {
         }
     }
 
-    private fun isMouseOrKeyboard(dev: InputDevice): Boolean {
-        if (dev.isVirtual) return false
-        if (Build.VERSION.SDK_INT >= 29 && !dev.isExternal) return false
-        val src = dev.sources
-        val isTouchscreen = (src and InputDevice.SOURCE_TOUCHSCREEN) == InputDevice.SOURCE_TOUCHSCREEN
-        val isMouse = (src and InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE && !isTouchscreen
-        val isKbd = (src and InputDevice.SOURCE_KEYBOARD) == InputDevice.SOURCE_KEYBOARD &&
-            dev.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC
-        val name = dev.name.lowercase()
-        val ignored = name.contains("gpio") || name.contains("pwrkey") || name.contains("kpd") ||
-            name.contains("headset") || name.contains("fingerprint") || name.contains("uinput") ||
-            name.contains("virtual")
-        return (isMouse || isKbd) && !ignored
-    }
-
     private fun scheduleHotReload() {
         if (!inGame) return
         mainHandler.removeCallbacks(hotReloadRunnable)
@@ -253,7 +239,7 @@ class FloatingOverlayService : Service() {
     private val inputDeviceListener = object : InputManager.InputDeviceListener {
         override fun onInputDeviceAdded(deviceId: Int) {
             val dev = inputManager.getInputDevice(deviceId) ?: return
-            if (!isMouseOrKeyboard(dev)) return
+            if (!EvdevKeyMapper.isExternalMouseOrKeyboard(dev)) return
             knownPeripherals[deviceId] = dev.name
             if (inGame) {
                 showOverlayToast(getString(R.string.input_device_toast_added, dev.name))
@@ -542,7 +528,7 @@ class FloatingOverlayService : Service() {
         displayManager.registerDisplayListener(displayListener, mainHandler)
         inputManager.inputDeviceIds.forEach { id ->
             val dev = inputManager.getInputDevice(id) ?: return@forEach
-            if (isMouseOrKeyboard(dev)) knownPeripherals[id] = dev.name
+            if (EvdevKeyMapper.isExternalMouseOrKeyboard(dev)) knownPeripherals[id] = dev.name
         }
         inputManager.registerInputDeviceListener(inputDeviceListener, mainHandler)
         val filter = IntentFilter().apply {
@@ -5291,8 +5277,6 @@ class FloatingOverlayService : Service() {
     private fun removeViewSafe(view: View?) {
         if (view != null) runCatching { windowManager.removeView(view) }
     }
-
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
 
     private class ToolIconView(
         context: Context,

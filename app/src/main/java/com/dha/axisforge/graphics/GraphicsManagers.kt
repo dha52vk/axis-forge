@@ -13,6 +13,8 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
+private fun shellQuote(value: String): String = "'${value.replace("'", "'\\''")}'"
+
 object ResolutionDpiManager {
     private val PHYSICAL_SIZE_REGEX = Regex("""Physical size:\s*(\d+)x(\d+)""")
 
@@ -50,13 +52,11 @@ object ResolutionDpiManager {
 object AngleTextureManager {
     private const val SENTINEL_NONE = "\u0000"
 
-    private fun shellEscape(value: String): String = "'${value.replace("'", "'\\''")}'"
-
     private fun putOrDeleteGlobal(key: String, value: String): String {
         return if (value.isEmpty()) {
             "settings delete global $key >/dev/null 2>&1"
         } else {
-            "settings put global $key ${shellEscape(value)} >/dev/null 2>&1"
+            "settings put global $key ${shellQuote(value)} >/dev/null 2>&1"
         }
     }
 
@@ -373,8 +373,6 @@ class FpsMonitor {
             trimmed
         }
     }
-
-    private fun shellQuote(value: String): String = "'${value.replace("'", "'\"'\"'")}'"
 
     fun sampleFps(targetPackage: String): Int {
         val cleanPkg = targetPackage.filter { it.isLetterOrDigit() || it == '.' || it == '_' }

@@ -10,6 +10,7 @@ import android.widget.FrameLayout
 import android.widget.ListView
 import android.widget.ScrollView
 import androidx.recyclerview.widget.RecyclerView
+import com.dha.axisforge.ui.widget.dp
 
 class GameListScrollbar @JvmOverloads constructor(
     context: Context,
@@ -28,8 +29,6 @@ class GameListScrollbar @JvmOverloads constructor(
     init {
         addView(thumbView)
     }
-
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
 
     fun attachTo(target: ViewGroup) {
         attachedTarget = target

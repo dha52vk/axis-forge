@@ -17,6 +17,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.dha.axisforge.R
 import com.dha.axisforge.model.AppPreferences
+import com.dha.axisforge.ui.widget.dp as dpPx
 
 /**
  * Shared Hallmark Darkroom dynamic overlay tokens (Dark amber & Light fibre paper)
@@ -43,7 +44,7 @@ class OverlayThemePalette(private val context: Context) {
     val textSecondary: Int get() = if (isLight()) 0xFF4A443D.toInt() else 0xFFC7C0B4.toInt()
     val textMuted: Int get() = if (isLight()) 0xFF70685E.toInt() else 0xFF968E82.toInt()
 
-    fun dp(value: Int): Int = (value * context.resources.displayMetrics.density + 0.5f).toInt()
+    fun dp(value: Int): Int = context.dpPx(value)
 
     fun makeCardBg(
         fillColor: Int,

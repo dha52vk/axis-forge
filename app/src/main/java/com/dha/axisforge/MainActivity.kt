@@ -59,7 +59,9 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.LinearSmoothScroller
 import androidx.recyclerview.widget.LinearSnapHelper
 import androidx.recyclerview.widget.RecyclerView
+import com.dha.axisforge.engine.EvdevKeyMapper
 import com.dha.axisforge.graphics.AngleTextureManager
+import com.dha.axisforge.ui.widget.dp
 import com.dha.axisforge.graphics.DiagnosticsLogger
 import com.dha.axisforge.graphics.DisplayColorManager
 import com.dha.axisforge.graphics.ResolutionDpiManager
@@ -551,7 +553,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
     override fun onInputDeviceAdded(deviceId: Int) {
         updatePeripheralUI()
         val dev = inputManager.getInputDevice(deviceId)
-        if (dev != null && isMouseOrKeyboard(dev)) {
+        if (dev != null && EvdevKeyMapper.isExternalMouseOrKeyboard(dev)) {
             Toast.makeText(this, getString(R.string.input_device_toast_added, dev.name), Toast.LENGTH_SHORT).show()
         }
     }
@@ -2877,22 +2879,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
     }
 
     private fun connectedPeripherals(): List<InputDevice> =
-        inputManager.inputDeviceIds.toList().mapNotNull { inputManager.getInputDevice(it) }.filter { isMouseOrKeyboard(it) }
-
-    private fun isMouseOrKeyboard(dev: InputDevice): Boolean {
-        if (dev.isVirtual) return false
-        if (Build.VERSION.SDK_INT >= 29 && !dev.isExternal) return false
-        val src = dev.sources
-        val isTouchscreen = (src and InputDevice.SOURCE_TOUCHSCREEN) == InputDevice.SOURCE_TOUCHSCREEN
-        val isMouse = (src and InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE && !isTouchscreen
-        val isKbd = (src and InputDevice.SOURCE_KEYBOARD) == InputDevice.SOURCE_KEYBOARD &&
-            dev.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC
-        val name = dev.name.lowercase()
-        val ignored = name.contains("gpio") || name.contains("pwrkey") || name.contains("kpd") ||
-            name.contains("headset") || name.contains("fingerprint") || name.contains("uinput") ||
-            name.contains("virtual")
-        return (isMouse || isKbd) && !ignored
-    }
+        inputManager.inputDeviceIds.toList().mapNotNull { inputManager.getInputDevice(it) }.filter { EvdevKeyMapper.isExternalMouseOrKeyboard(it) }
 
     private fun loadAppIcon(pkg: String): Drawable? =
         runCatching { packageManager.getApplicationIcon(pkg) }.getOrNull()
@@ -2904,8 +2891,6 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
             Toast.makeText(this, R.string.open_website_failed, Toast.LENGTH_SHORT).show()
         }
     }
-
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
 
     private fun simpleSeekListener(onChanged: (Int) -> Unit) = object : SeekBar.OnSeekBarChangeListener {
         override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) = onChanged(progress)
