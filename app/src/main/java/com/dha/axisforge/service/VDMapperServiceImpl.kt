@@ -45,6 +45,7 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
         private const val PTR_JOYSTICK = 1L
         private const val PTR_FPS_AIM = 2L
         private const val PTR_FPS_ONE_SHOT = 500L
+        private const val PTR_SWIPE_BASE = 520L
         private const val PTR_KEY_BASE = 1000L
         private const val PTR_AUTO_TAP_BASE = 200L
         private const val PTR_RADIAL_BASE = 300L
@@ -56,6 +57,9 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
     private val handler = Handler(handlerThread.looper)
     private val imeExecutor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "VDM-ImeCheck").apply { isDaemon = true }
+    }
+    private val swipeExecutor = Executors.newCachedThreadPool { r ->
+        Thread(r, "VDM-Swipe").apply { isDaemon = true }
     }
     private val imeCheckInFlight = AtomicBoolean(false)
 
@@ -135,6 +139,7 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
     private val pointerLock = Any()
     private val autoTapPtrSeq = java.util.concurrent.atomic.AtomicLong(0L)
     private val radialPtrSeq = java.util.concurrent.atomic.AtomicLong(0L)
+    private val swipePtrSeq = java.util.concurrent.atomic.AtomicLong(0L)
     private val activeKeyPointers = ConcurrentHashMap<Long, Pair<Float, Float>>()
     private val autoTapFlags = ConcurrentHashMap<String, AtomicBoolean>()
     private val activeRadials = ConcurrentHashMap<String, RadialState>()
@@ -192,6 +197,7 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
         stopService()
         injector.shutdown()
         imeExecutor.shutdownNow()
+        swipeExecutor.shutdownNow()
         handlerThread.quitSafely()
         exitProcess(0)
     }
@@ -922,11 +928,14 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
             }
             KeyActionType.SWIPE -> {
                 if (pressed) {
-                    swipePoints(
-                        ptrId,
-                        listOf(mk.x.toFloat() to mk.y.toFloat(), mk.swipeEndX.toFloat() to mk.swipeEndY.toFloat()),
-                        120L
+                    val swipePtrId = PTR_SWIPE_BASE + (swipePtrSeq.getAndIncrement() and 0x1FL)
+                    val pts = listOf(
+                        mk.x.toFloat() to mk.y.toFloat(),
+                        mk.swipeEndX.toFloat() to mk.swipeEndY.toFloat()
                     )
+                    swipeExecutor.execute {
+                        runSwipe(swipePtrId, pts, 120L)
+                    }
                 }
             }
             KeyActionType.TOGGLE -> {
@@ -963,8 +972,11 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
     }
 
     override fun swipePoints(runId: Long, points: List<Pair<Float, Float>>, durationMs: Long) {
+        runSwipe(macroPointerId(runId), points, durationMs)
+    }
+
+    private fun runSwipe(ptrId: Long, points: List<Pair<Float, Float>>, durationMs: Long) {
         if (points.size < 2) return
-        val ptrId = macroPointerId(runId)
         val start = points.first()
         var lastX = start.first
         var lastY = start.second
