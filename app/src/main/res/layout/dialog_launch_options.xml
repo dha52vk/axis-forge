@@ -180,7 +180,7 @@
                 android:orientation="horizontal">
 
                 <TextView
-                    android:id="@+id/btnPresetLight"
+                    android:id="@+id/btnPresetMax"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
                     android:layout_weight="1"
@@ -189,7 +189,7 @@
                     android:fontFamily="sans-serif-medium"
                     android:gravity="center"
                     android:maxLines="1"
-                    android:text="@string/launch_opt_bypass_preset_light"
+                    android:text="@string/launch_opt_bypass_preset_low"
                     android:textColor="@color/af_text_muted"
                     android:textSize="12sp" />
 
@@ -218,7 +218,7 @@
                     android:background="@color/af_stroke" />
 
                 <TextView
-                    android:id="@+id/btnPresetMax"
+                    android:id="@+id/btnPresetLight"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
                     android:layout_weight="1"
@@ -227,7 +227,7 @@
                     android:fontFamily="sans-serif-medium"
                     android:gravity="center"
                     android:maxLines="1"
-                    android:text="@string/launch_opt_bypass_preset_max"
+                    android:text="@string/launch_opt_bypass_preset_high"
                     android:textColor="@color/af_text_muted"
                     android:textSize="12sp" />
             </LinearLayout>
