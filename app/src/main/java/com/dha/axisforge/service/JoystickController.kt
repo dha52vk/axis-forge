@@ -9,6 +9,7 @@ internal class JoystickController(
     private val injector: MultiTouchInjector,
     private val handler: Handler,
     private val isActive: () -> Boolean,
+    private val isPhysicalTouching: () -> Boolean,
     private val configProvider: () -> JoystickConfig,
     private val applyRandomOffset: (Float, Float, Boolean, Int) -> Pair<Float, Float>
 ) {
@@ -108,6 +109,10 @@ internal class JoystickController(
                 return
             }
 
+            if (isPhysicalTouching()) {
+                return
+            }
+
             val target = JoystickMath.computeTarget(
                 centerX = cfg.centerX.toFloat(),
                 centerY = cfg.centerY.toFloat(),
@@ -143,11 +148,15 @@ internal class JoystickController(
                 val stepIntervalMs = (cfg.delay / 3).coerceIn(4, 16).toLong()
                 val startX = curX
                 val startY = curY
-                var step = 1
+                // Emit step 1 immediately so rapid taps/direction changes move off center right away
+                curX = startX + (tx - startX) / steps
+                curY = startY + (ty - startY) / steps
+                injector.move(pointerId, curX, curY)
+                var step = 2
                 val runnable = object : Runnable {
                     override fun run() {
                         synchronized(lock) {
-                            if (myGen != gen || !touchDown || !isActive()) return
+                            if (myGen != gen || !touchDown || !isActive() || isPhysicalTouching()) return
                             if (!upPressed && !downPressed && !leftPressed && !rightPressed) {
                                 touchDown = false
                                 interpRunnable = null

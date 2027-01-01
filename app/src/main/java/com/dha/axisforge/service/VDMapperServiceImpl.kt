@@ -105,6 +105,7 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
         injector = injector,
         handler = handler,
         isActive = { active },
+        isPhysicalTouching = { physicalTouching },
         configProvider = { profile.joystick },
         applyRandomOffset = { x, y, enabled, radius -> applyRandomOffset(x, y, enabled, radius) }
     )
