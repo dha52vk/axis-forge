@@ -164,6 +164,7 @@
     <string name="bypass_charging_restored">Đã khôi phục sạc bình thường</string>
     <string name="bypass_charging_restore_failed">Không thể khôi phục sạc</string>
     <string name="bypass_charging_low_battery_restored">Pin ≤ %1$d%% — đã tự khôi phục sạc</string>
+    <string name="low_battery_warning">Pin yếu: %1$d%%</string>
     <string name="launch_options_restore_hint">Các thiết lập hệ thống tự khôi phục khi thoát game</string>
     <string name="launch_options_saved">Đã lưu tùy chọn khởi chạy</string>
     <string name="license_bad_signature">Sai chữ ký</string>

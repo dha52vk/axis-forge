@@ -145,6 +145,7 @@ class FloatingOverlayService : Service() {
     private var screenInteractive = true
     private var colorApplied = false
     private var launchOptionsApplied = false
+    private var lastLowBatteryWarnBucket = Int.MAX_VALUE
 
     private var hudOverlay: FrameLayout? = null
     private var macroPickerOverlay: View? = null
@@ -386,25 +387,7 @@ class FloatingOverlayService : Service() {
                 mainHandler.postDelayed(this, FG_POLL_INTERVAL_MS)
                 return
             }
-            if (BypassChargingManager.hasSavedActiveState(this@FloatingOverlayService) &&
-                BypassChargingManager.shouldAutoRestoreForLowBattery(
-                    BypassChargingManager.readBatteryLevel(this@FloatingOverlayService)
-                )
-            ) {
-                val appCtx = applicationContext
-                bgExecutor.execute {
-                    if (BypassChargingManager.restore(appCtx)) {
-                        mainHandler.post {
-                            showOverlayToast(
-                                localizedContext().getString(
-                                    R.string.bypass_charging_low_battery_restored,
-                                    BypassChargingManager.LOW_BATTERY_THRESHOLD
-                                )
-                            )
-                        }
-                    }
-                }
-            }
+            checkBatteryStatus()
             val svc = ShizukuServiceManager.service
             if (svc != null && fgCheckInFlight.compareAndSet(false, true)) {
                 bgExecutor.execute {
@@ -445,6 +428,43 @@ class FloatingOverlayService : Service() {
                 }
             }
             mainHandler.postDelayed(this, 100L)
+        }
+    }
+
+    private fun checkBatteryStatus() {
+        val level = BypassChargingManager.readBatteryLevel(this)
+        if (level <= 0) return
+
+        if (BypassChargingManager.hasSavedActiveState(this) &&
+            BypassChargingManager.shouldAutoRestoreForLowBattery(level)
+        ) {
+            lastLowBatteryWarnBucket = minOf(lastLowBatteryWarnBucket, BypassChargingManager.LOW_BATTERY_THRESHOLD)
+            val appCtx = applicationContext
+            bgExecutor.execute {
+                if (BypassChargingManager.restore(appCtx)) {
+                    mainHandler.post {
+                        showOverlayToast(
+                            localizedContext().getString(
+                                R.string.bypass_charging_low_battery_restored,
+                                BypassChargingManager.LOW_BATTERY_THRESHOLD
+                            )
+                        )
+                    }
+                }
+            }
+            return
+        }
+
+        if (level > 20 || BypassChargingManager.isCharging(this)) {
+            lastLowBatteryWarnBucket = Int.MAX_VALUE
+            return
+        }
+
+        if (!inGame) return
+        val bucket = BypassChargingManager.lowBatteryWarningBucket(level)
+        if (bucket < lastLowBatteryWarnBucket) {
+            lastLowBatteryWarnBucket = bucket
+            showOverlayToast(localizedContext().getString(R.string.low_battery_warning, level))
         }
     }
 

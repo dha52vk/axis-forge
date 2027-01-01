@@ -62,4 +62,17 @@ class BypassChargingManagerTest {
         assertEquals("1000000", BypassChargingManager.coolChargeCurrentUa(BypassChargingManager.PRESET_BALANCED))
         assertEquals("500000", BypassChargingManager.coolChargeCurrentUa(BypassChargingManager.PRESET_MAX_COOL))
     }
+
+    @Test
+    fun lowBatteryWarningBucket_returnsExpectedThresholds() {
+        assertEquals(Int.MAX_VALUE, BypassChargingManager.lowBatteryWarningBucket(-1))
+        assertEquals(Int.MAX_VALUE, BypassChargingManager.lowBatteryWarningBucket(0))
+        assertEquals(Int.MAX_VALUE, BypassChargingManager.lowBatteryWarningBucket(21))
+        assertEquals(20, BypassChargingManager.lowBatteryWarningBucket(20))
+        assertEquals(20, BypassChargingManager.lowBatteryWarningBucket(16))
+        assertEquals(15, BypassChargingManager.lowBatteryWarningBucket(15))
+        assertEquals(15, BypassChargingManager.lowBatteryWarningBucket(11))
+        assertEquals(10, BypassChargingManager.lowBatteryWarningBucket(10))
+        assertEquals(10, BypassChargingManager.lowBatteryWarningBucket(5))
+    }
 }

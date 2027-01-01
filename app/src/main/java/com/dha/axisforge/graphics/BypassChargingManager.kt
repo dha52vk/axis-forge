@@ -72,8 +72,21 @@ object BypassChargingManager {
         return if (cap in 0..100) cap else -1
     }
 
+    fun isCharging(context: Context): Boolean {
+        val bm = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager ?: return false
+        return bm.isCharging
+    }
+
     fun shouldAutoRestoreForLowBattery(batteryLevel: Int): Boolean =
         batteryLevel in 1..LOW_BATTERY_THRESHOLD
+
+    fun lowBatteryWarningBucket(batteryLevel: Int): Int = when {
+        batteryLevel <= 0 -> Int.MAX_VALUE
+        batteryLevel <= 10 -> 10
+        batteryLevel <= 15 -> 15
+        batteryLevel <= 20 -> 20
+        else -> Int.MAX_VALUE
+    }
 
     fun enable(
         context: Context,

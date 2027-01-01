@@ -177,6 +177,7 @@
     <string name="bypass_charging_restored">Charging restored to normal</string>
     <string name="bypass_charging_restore_failed">Failed to restore charging</string>
     <string name="bypass_charging_low_battery_restored">Battery ≤ %1$d%% — charging restored</string>
+    <string name="low_battery_warning">Low battery: %1$d%%</string>
     <string name="launch_options_restore_hint">System settings restore automatically when you exit the game</string>
     <string name="launch_options_saved">Launch options saved</string>
     <string name="license_bad_signature">Invalid signature</string>
