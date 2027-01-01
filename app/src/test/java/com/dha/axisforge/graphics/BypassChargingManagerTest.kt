@@ -24,27 +24,27 @@ class BypassChargingManagerTest {
     fun parseProbeOutput_picksHighestPrioritySupportedSwitch() {
         val probeOut = """
             /sys/class/power_supply/battery/input_suspend
-            /sys/class/power_supply/battery/night_charging
+            /sys/class/power_supply/battery/charging_enabled
         """.trimIndent()
         val chosen = BypassChargingManager.parseProbeOutput(probeOut)
         assertNotNull(chosen)
-        assertEquals("/sys/class/power_supply/battery/night_charging", chosen!!.path)
-        assertEquals("1", chosen.enableVal)
-        assertEquals("0", chosen.restoreVal)
+        assertEquals("/sys/class/power_supply/battery/charging_enabled", chosen!!.path)
+        assertEquals("0", chosen.enableVal)
+        assertEquals("1", chosen.restoreVal)
     }
 
     @Test
     fun parseActiveSwitchOutput_detectsActiveBypassSwitch() {
         val activeOut = """
-            /sys/class/power_supply/battery/night_charging=1
-            /sys/class/power_supply/battery/input_suspend=0
+            /sys/class/power_supply/battery/charging_enabled=1
+            /sys/class/power_supply/battery/input_suspend=1
         """.trimIndent()
         val detected = BypassChargingManager.parseActiveSwitchOutput(activeOut)
         assertNotNull(detected)
-        assertEquals("/sys/class/power_supply/battery/night_charging", detected!!.path)
+        assertEquals("/sys/class/power_supply/battery/input_suspend", detected!!.path)
 
         val inactiveOut = """
-            /sys/class/power_supply/battery/night_charging=0
+            /sys/class/power_supply/battery/charging_enabled=1
             /sys/class/power_supply/battery/input_suspend=0
         """.trimIndent()
         assertNull(BypassChargingManager.parseActiveSwitchOutput(inactiveOut))

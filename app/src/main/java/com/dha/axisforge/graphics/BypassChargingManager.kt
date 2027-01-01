@@ -36,7 +36,6 @@ object BypassChargingManager {
         SwitchSpec("/sys/class/power_supply/battery/store_mode", "1", "0"),
         SwitchSpec("/sys/class/power_supply/battery/op_disable_charge", "1", "0"),
         SwitchSpec("/sys/class/power_supply/battery/mmi_charging_enable", "0", "1"),
-        SwitchSpec("/sys/class/power_supply/battery/night_charging", "1", "0"),
         SwitchSpec("/sys/class/power_supply/battery/charging_enabled", "0", "1"),
         SwitchSpec("/sys/class/power_supply/main/charging_enabled", "0", "1"),
         SwitchSpec("/sys/class/power_supply/charger/charging_enabled", "0", "1"),
