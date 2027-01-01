@@ -6,17 +6,27 @@ import com.dha.axisforge.model.AppPreferences
 import com.dha.axisforge.service.ShizukuServiceManager
 
 /**
- * Root-only bypass charging controller using kernel power_supply sysfs nodes.
- * Persists the original node value before enabling so charging can always be restored
- * on game exit, low battery, or manual user action.
+ * Root-only charging controller with two modes:
+ * - MODE_COOL_CHARGE (1): lowers charging current via thermal/FCC limit to cut heat without draining battery.
+ * - MODE_BYPASS_CUTOFF (2): enables hardware bypass / charging cut-off via power_supply sysfs switches.
+ * Persists the original node value before writing so charging is always restored on exit, low battery, or manual tap.
  */
 object BypassChargingManager {
+    const val MODE_OFF = 0
+    const val MODE_COOL_CHARGE = 1
+    const val MODE_BYPASS_CUTOFF = 2
     const val LOW_BATTERY_THRESHOLD = 20
 
     private const val KEY_ACTIVE = "bypass_chg_active"
+    private const val KEY_MODE = "bypass_chg_mode"
     private const val KEY_NODE_PATH = "bypass_chg_node"
     private const val KEY_RESTORE_VAL = "bypass_chg_restore_val"
     private const val KEY_ENABLE_VAL = "bypass_chg_enable_val"
+
+    private const val PATH_CHARGE_CONTROL_LIMIT = "/sys/class/power_supply/battery/charge_control_limit"
+    private const val PATH_CHARGE_CONTROL_LIMIT_MAX = "/sys/class/power_supply/battery/charge_control_limit_max"
+    private const val PATH_CONSTANT_CHARGE_CURRENT = "/sys/class/power_supply/battery/constant_charge_current"
+    private const val COOL_CHARGE_CURRENT_UA = "500000"
 
     data class SwitchSpec(
         val path: String,
@@ -26,6 +36,7 @@ object BypassChargingManager {
 
     data class BypassState(
         val active: Boolean,
+        val mode: Int = MODE_OFF,
         val nodePath: String? = null,
         val restoreValue: String? = null
     )
@@ -61,11 +72,16 @@ object BypassChargingManager {
     fun shouldAutoRestoreForLowBattery(batteryLevel: Int): Boolean =
         batteryLevel in 1..LOW_BATTERY_THRESHOLD
 
-    fun enable(context: Context): Boolean {
-        if (!isRootAvailable()) return false
+    fun enable(context: Context, mode: Int = MODE_BYPASS_CUTOFF): Boolean {
+        if (mode == MODE_OFF || !isRootAvailable()) return false
         if (shouldAutoRestoreForLowBattery(readBatteryLevel(context))) return false
 
-        val spec = findSupportedSwitch() ?: return false
+        val spec = when (mode) {
+            MODE_COOL_CHARGE -> findCoolChargeSwitch()
+            MODE_BYPASS_CUTOFF -> findSupportedSwitch()
+            else -> null
+        } ?: return false
+
         val prefs = AppPreferences.enginePrefs(context)
         val existingNode = prefs.getString(KEY_NODE_PATH, null)
         val origVal = if (existingNode == spec.path && prefs.contains(KEY_RESTORE_VAL)) {
@@ -78,6 +94,7 @@ object BypassChargingManager {
         // Persist backup before writing so crash/kill can still restore safely
         prefs.edit()
             .putBoolean(KEY_ACTIVE, true)
+            .putInt(KEY_MODE, mode)
             .putString(KEY_NODE_PATH, spec.path)
             .putString(KEY_RESTORE_VAL, origVal)
             .putString(KEY_ENABLE_VAL, spec.enableVal)
@@ -122,6 +139,7 @@ object BypassChargingManager {
         if (!isRootAvailable()) return BypassState(active = false)
         val prefs = AppPreferences.enginePrefs(context)
         val savedActive = prefs.getBoolean(KEY_ACTIVE, false)
+        val savedMode = prefs.getInt(KEY_MODE, MODE_BYPASS_CUTOFF)
         val savedPath = prefs.getString(KEY_NODE_PATH, null)
         val savedRestore = prefs.getString(KEY_RESTORE_VAL, null)
         val savedEnable = prefs.getString(KEY_ENABLE_VAL, null)
@@ -129,7 +147,12 @@ object BypassChargingManager {
         if (savedActive && !savedPath.isNullOrBlank()) {
             val cur = readNodeValue(savedPath)
             if (cur == null || savedEnable == null || cur == savedEnable) {
-                return BypassState(active = true, nodePath = savedPath, restoreValue = savedRestore)
+                return BypassState(
+                    active = true,
+                    mode = savedMode,
+                    nodePath = savedPath,
+                    restoreValue = savedRestore
+                )
             }
             clearSavedState(context)
             return BypassState(active = false)
@@ -137,7 +160,12 @@ object BypassChargingManager {
 
         val detected = querySystemActiveSwitch()
         return if (detected != null) {
-            BypassState(active = true, nodePath = detected.path, restoreValue = detected.restoreVal)
+            BypassState(
+                active = true,
+                mode = MODE_BYPASS_CUTOFF,
+                nodePath = detected.path,
+                restoreValue = detected.restoreVal
+            )
         } else {
             BypassState(active = false)
         }
@@ -157,6 +185,42 @@ object BypassChargingManager {
             }
         }
         return SWITCH_SPECS.firstOrNull { spec -> values[spec.path] == spec.enableVal }
+    }
+
+    internal fun computeCoolChargeLimitLevel(maxLevel: Int): Int =
+        if (maxLevel >= 3) maxLevel - 1 else maxLevel.coerceAtLeast(1)
+
+    private fun findCoolChargeSwitch(): SwitchSpec? {
+        val probe = ShizukuServiceManager.executeShell(
+            "[ -w $PATH_CHARGE_CONTROL_LIMIT ] && echo LIMIT=\$(cat $PATH_CHARGE_CONTROL_LIMIT_MAX 2>/dev/null); " +
+                "[ -w $PATH_CONSTANT_CHARGE_CURRENT ] && echo FCC=\$(cat $PATH_CONSTANT_CHARGE_CURRENT 2>/dev/null)"
+        )
+        var maxLimit: Int? = null
+        var currentFcc: String? = null
+        probe.lineSequence().forEach { line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("LIMIT=")) {
+                maxLimit = trimmed.removePrefix("LIMIT=").trim().toIntOrNull()
+            } else if (trimmed.startsWith("FCC=")) {
+                currentFcc = trimmed.removePrefix("FCC=").trim().takeIf { it.isNotEmpty() }
+            }
+        }
+        val limitMax = maxLimit
+        if (limitMax != null && limitMax > 0) {
+            return SwitchSpec(
+                path = PATH_CHARGE_CONTROL_LIMIT,
+                enableVal = computeCoolChargeLimitLevel(limitMax).toString(),
+                restoreVal = "0"
+            )
+        }
+        if (currentFcc != null) {
+            return SwitchSpec(
+                path = PATH_CONSTANT_CHARGE_CURRENT,
+                enableVal = COOL_CHARGE_CURRENT_UA,
+                restoreVal = currentFcc!!
+            )
+        }
+        return null
     }
 
     private fun findSupportedSwitch(): SwitchSpec? {
@@ -188,6 +252,7 @@ object BypassChargingManager {
     private fun clearSavedState(context: Context) {
         AppPreferences.enginePrefs(context).edit()
             .remove(KEY_ACTIVE)
+            .remove(KEY_MODE)
             .remove(KEY_NODE_PATH)
             .remove(KEY_RESTORE_VAL)
             .remove(KEY_ENABLE_VAL)

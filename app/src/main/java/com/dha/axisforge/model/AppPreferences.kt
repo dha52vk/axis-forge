@@ -372,15 +372,24 @@ object AppPreferences {
         val disableHeadsUp: Boolean = false,
         val gamePerformanceMode: Boolean = false,
         val disableSystemAnimations: Boolean = false,
-        val bypassCharging: Boolean = false
+        val bypassChargingMode: Int = 0
     ) {
         val isAnyEnabled: Boolean
             get() = disableAutoBrightness || enableDnd || clearMemory ||
-                disableHeadsUp || gamePerformanceMode || disableSystemAnimations || bypassCharging
+                disableHeadsUp || gamePerformanceMode || disableSystemAnimations || bypassChargingMode > 0
     }
 
     fun getLaunchOptions(context: Context, pkg: String): LaunchOptions {
         val p = enginePrefs(context)
+        val modeKey = KeyPositionManager.settingKey("launch_opt_bypass_charging_mode", pkg)
+        val legacyKey = KeyPositionManager.settingKey("launch_opt_bypass_charging", pkg)
+        val mode = if (p.contains(modeKey)) {
+            p.getInt(modeKey, 0).coerceIn(0, 2)
+        } else if (p.getBoolean(legacyKey, false)) {
+            2
+        } else {
+            0
+        }
         return LaunchOptions(
             disableAutoBrightness = p.getBoolean(KeyPositionManager.settingKey("launch_opt_auto_brightness", pkg), false),
             enableDnd = p.getBoolean(KeyPositionManager.settingKey("launch_opt_dnd", pkg), false),
@@ -388,7 +397,7 @@ object AppPreferences {
             disableHeadsUp = p.getBoolean(KeyPositionManager.settingKey("launch_opt_heads_up", pkg), false),
             gamePerformanceMode = p.getBoolean(KeyPositionManager.settingKey("launch_opt_game_perf", pkg), false),
             disableSystemAnimations = p.getBoolean(KeyPositionManager.settingKey("launch_opt_animations", pkg), false),
-            bypassCharging = p.getBoolean(KeyPositionManager.settingKey("launch_opt_bypass_charging", pkg), false)
+            bypassChargingMode = mode
         )
     }
 
@@ -400,7 +409,7 @@ object AppPreferences {
             .putBoolean(KeyPositionManager.settingKey("launch_opt_heads_up", pkg), options.disableHeadsUp)
             .putBoolean(KeyPositionManager.settingKey("launch_opt_game_perf", pkg), options.gamePerformanceMode)
             .putBoolean(KeyPositionManager.settingKey("launch_opt_animations", pkg), options.disableSystemAnimations)
-            .putBoolean(KeyPositionManager.settingKey("launch_opt_bypass_charging", pkg), options.bypassCharging)
+            .putInt(KeyPositionManager.settingKey("launch_opt_bypass_charging_mode", pkg), options.bypassChargingMode.coerceIn(0, 2))
             .apply()
     }
 

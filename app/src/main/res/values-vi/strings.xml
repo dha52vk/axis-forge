@@ -145,8 +145,11 @@
     <string name="launch_opt_heads_up">Tắt thông báo nổi (Heads-up)</string>
     <string name="launch_opt_game_perf">Bật Game Mode hiệu năng (Android 12+)</string>
     <string name="launch_opt_animations">Tắt hiệu ứng chuyển cảnh</string>
-    <string name="launch_opt_bypass_charging">Sạc nhánh (Chỉ Root)</string>
-    <string name="launch_opt_bypass_root_only">Sạc nhánh chỉ hỗ trợ chế độ Root (tự khôi phục khi thoát game hoặc pin ≤ 20%)</string>
+    <string name="launch_opt_bypass_charging">Kiểm soát sạc (Chỉ Root)</string>
+    <string name="launch_opt_bypass_mode_off">Tắt</string>
+    <string name="launch_opt_bypass_mode_cool">Mát máy</string>
+    <string name="launch_opt_bypass_mode_cutoff">Ngắt sạc</string>
+    <string name="launch_opt_bypass_root_only">Chỉ hỗ trợ Root. Mát máy: hạ dòng sạc giảm nhiệt, giữ pin; Ngắt sạc: dừng nạp pin (tự khôi phục khi thoát game hoặc pin ≤ 20%)</string>
     <string name="bypass_charging_active_label">Đang bật sạc nhánh</string>
     <string name="bypass_charging_restore_button">Khôi phục sạc</string>
     <string name="bypass_charging_restored">Đã khôi phục sạc bình thường</string>

@@ -49,4 +49,12 @@ class BypassChargingManagerTest {
         """.trimIndent()
         assertNull(BypassChargingManager.parseActiveSwitchOutput(inactiveOut))
     }
+
+    @Test
+    fun computeCoolChargeLimitLevel_staysJustBelowMaxToKeepUsbPower() {
+        assertEquals(15, BypassChargingManager.computeCoolChargeLimitLevel(16))
+        assertEquals(2, BypassChargingManager.computeCoolChargeLimitLevel(3))
+        assertEquals(2, BypassChargingManager.computeCoolChargeLimitLevel(2))
+        assertEquals(1, BypassChargingManager.computeCoolChargeLimitLevel(1))
+    }
 }

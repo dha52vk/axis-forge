@@ -422,8 +422,37 @@ object MainGraphicsDialogs {
         val swHeadsUp = v.findViewById<SwitchCompat>(R.id.swHeadsUp)
         val swGamePerf = v.findViewById<SwitchCompat>(R.id.swGamePerf)
         val swAnimations = v.findViewById<SwitchCompat>(R.id.swAnimations)
-        val swBypassCharging = v.findViewById<SwitchCompat>(R.id.swBypassCharging)
+        val bypassStrip = v.findViewById<View>(R.id.bypassModeStrip)
+        val bypassBtns = listOf(
+            v.findViewById<TextView>(R.id.btnBypassOff),
+            v.findViewById<TextView>(R.id.btnBypassCool),
+            v.findViewById<TextView>(R.id.btnBypassCutoff)
+        )
         val rootReady = BypassChargingManager.isRootAvailable()
+        var selectedBypassMode = if (rootReady) current.bypassChargingMode.coerceIn(0, 2) else 0
+
+        fun refreshBypassStrip() {
+            bypassBtns.forEachIndexed { idx, tv ->
+                val active = idx == selectedBypassMode
+                tv.setBackgroundResource(if (active) R.drawable.bg_af_slot_active else 0)
+                tv.setTextColor(
+                    ContextCompat.getColor(
+                        activity,
+                        if (active) R.color.af_accent else R.color.af_text_muted
+                    )
+                )
+            }
+        }
+        bypassBtns.forEachIndexed { idx, tv ->
+            tv.isEnabled = rootReady
+            tv.setOnClickListener {
+                if (!rootReady) return@setOnClickListener
+                selectedBypassMode = idx
+                refreshBypassStrip()
+            }
+        }
+        if (!rootReady) bypassStrip.alpha = 0.5f
+        refreshBypassStrip()
 
         swAutoBrightness.isChecked = current.disableAutoBrightness
         swDnd.isChecked = current.enableDnd
@@ -433,9 +462,6 @@ object MainGraphicsDialogs {
         swGamePerf.isChecked = current.gamePerformanceMode && Build.VERSION.SDK_INT >= 31
         if (Build.VERSION.SDK_INT < 31) swGamePerf.alpha = 0.5f
         swAnimations.isChecked = current.disableSystemAnimations
-        swBypassCharging.isEnabled = rootReady
-        swBypassCharging.isChecked = current.bypassCharging && rootReady
-        if (!rootReady) swBypassCharging.alpha = 0.5f
 
         v.findViewById<View>(R.id.btnCancel).setOnClickListener { dialog.dismiss() }
         v.findViewById<View>(R.id.btnSave).setOnClickListener {
@@ -449,7 +475,7 @@ object MainGraphicsDialogs {
                     disableHeadsUp = swHeadsUp.isChecked,
                     gamePerformanceMode = swGamePerf.isChecked && Build.VERSION.SDK_INT >= 31,
                     disableSystemAnimations = swAnimations.isChecked,
-                    bypassCharging = swBypassCharging.isChecked && rootReady
+                    bypassChargingMode = if (rootReady) selectedBypassMode else 0
                 )
             )
             Toast.makeText(activity, R.string.launch_options_saved, Toast.LENGTH_SHORT).show()

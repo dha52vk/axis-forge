@@ -158,8 +158,11 @@
     <string name="launch_opt_heads_up">Disable heads-up popups</string>
     <string name="launch_opt_game_perf">Game performance mode (Android 12+)</string>
     <string name="launch_opt_animations">Disable system animations</string>
-    <string name="launch_opt_bypass_charging">Bypass charging (Root)</string>
-    <string name="launch_opt_bypass_root_only">Bypass charging requires Root access (auto-restores on exit or ≤ 20% battery)</string>
+    <string name="launch_opt_bypass_charging">Charging control (Root)</string>
+    <string name="launch_opt_bypass_mode_off">Off</string>
+    <string name="launch_opt_bypass_mode_cool">Cool charge</string>
+    <string name="launch_opt_bypass_mode_cutoff">Bypass / Cut-off</string>
+    <string name="launch_opt_bypass_root_only">Root only. Cool charge lowers current to cut heat without draining; Bypass / Cut-off stops charging (auto-restores on exit or ≤ 20%)</string>
     <string name="bypass_charging_active_label">Bypass charging active</string>
     <string name="bypass_charging_restore_button">Restore charging</string>
     <string name="bypass_charging_restored">Charging restored to normal</string>
