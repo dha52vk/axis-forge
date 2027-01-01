@@ -172,8 +172,24 @@ static void* reader_thread_func(void* /*arg*/) {
     };
 
     while (!g_stop_requested) {
-        int pollRet = poll(fds, static_cast<nfds_t>(pollCount), 1);
         int hz = g_polling_rate_hz;
+        int pollTimeoutMs = 4;
+        if (hz >= 1) {
+            int64_t nowCheckNs = monotonic_now_ns();
+            for (int i = 0; i < mice; ++i) {
+                if ((mouseBatch[i].dx | mouseBatch[i].dy) != 0) {
+                    int64_t remNs = mouseBatch[i].nextFlushNs - nowCheckNs;
+                    if (remNs <= 0) {
+                        pollTimeoutMs = 0;
+                        break;
+                    }
+                    int remMs = static_cast<int>((remNs + 999999LL) / 1000000LL);
+                    if (remMs < pollTimeoutMs) pollTimeoutMs = remMs;
+                }
+            }
+        }
+        int pollRet = poll(fds, static_cast<nfds_t>(pollCount), pollTimeoutMs);
+        hz = g_polling_rate_hz;
 
         if (pollRet > 0) {
             // Mice (0 .. mice - 1)
