@@ -43,8 +43,34 @@ class JoystickMathTest {
             JoystickMath.computeTarget(
                 centerX = 300f, centerY = 700f, baseRadius = 100,
                 upPressed = true, downPressed = true, leftPressed = false, rightPressed = false,
-                oppositeCancellation = true, shiftWalkActive = false
+                oppositeCancellation = true, shiftWalkActive = false,
+                lastVertical = 1
             )
         )
+    }
+
+    @Test
+    fun computeTarget_usesLastKeyPriorityWhenOppositeCancellationDisabled() {
+        // Holding Left + Right with Right pressed last -> moves Right
+        val rightLast = JoystickMath.computeTarget(
+            centerX = 300f, centerY = 700f, baseRadius = 100,
+            upPressed = false, downPressed = false, leftPressed = true, rightPressed = true,
+            oppositeCancellation = false, shiftWalkActive = false,
+            lastHorizontal = 1
+        )
+        assertNotNull(rightLast)
+        assertEquals(1f, rightLast!!.vx, 0.001f)
+        assertEquals(400f, rightLast.targetX, 0.001f)
+
+        // Holding Up + Down with Up pressed last -> moves Up
+        val upLast = JoystickMath.computeTarget(
+            centerX = 300f, centerY = 700f, baseRadius = 100,
+            upPressed = true, downPressed = true, leftPressed = false, rightPressed = false,
+            oppositeCancellation = false, shiftWalkActive = false,
+            lastVertical = -1
+        )
+        assertNotNull(upLast)
+        assertEquals(-1f, upLast!!.vy, 0.001f)
+        assertEquals(600f, upLast.targetY, 0.001f)
     }
 }

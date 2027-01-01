@@ -19,6 +19,8 @@ internal class JoystickController(
     private var downPressed = false
     private var leftPressed = false
     private var rightPressed = false
+    private var lastHorizontal = 0
+    private var lastVertical = 0
     @Volatile private var shiftPressed = false
     private var touchDown = false
     private var curX = 0f
@@ -47,10 +49,26 @@ internal class JoystickController(
         val cfg = configProvider()
         val matched = synchronized(lock) {
             when (normalizedKey) {
-                EvdevKeyMapper.normalize(cfg.keyUp) -> { upPressed = pressed; true }
-                EvdevKeyMapper.normalize(cfg.keyDown) -> { downPressed = pressed; true }
-                EvdevKeyMapper.normalize(cfg.keyLeft) -> { leftPressed = pressed; true }
-                EvdevKeyMapper.normalize(cfg.keyRight) -> { rightPressed = pressed; true }
+                EvdevKeyMapper.normalize(cfg.keyUp) -> {
+                    upPressed = pressed
+                    if (pressed) lastVertical = -1
+                    true
+                }
+                EvdevKeyMapper.normalize(cfg.keyDown) -> {
+                    downPressed = pressed
+                    if (pressed) lastVertical = 1
+                    true
+                }
+                EvdevKeyMapper.normalize(cfg.keyLeft) -> {
+                    leftPressed = pressed
+                    if (pressed) lastHorizontal = -1
+                    true
+                }
+                EvdevKeyMapper.normalize(cfg.keyRight) -> {
+                    rightPressed = pressed
+                    if (pressed) lastHorizontal = 1
+                    true
+                }
                 else -> false
             }
         }
@@ -86,6 +104,8 @@ internal class JoystickController(
             downPressed = false
             leftPressed = false
             rightPressed = false
+            lastHorizontal = 0
+            lastVertical = 0
             if (touchDown) {
                 touchDown = false
                 injector.up(pointerId, curX, curY)
@@ -122,7 +142,9 @@ internal class JoystickController(
                 leftPressed = leftPressed,
                 rightPressed = rightPressed,
                 oppositeCancellation = cfg.oppositeCancellation,
-                shiftWalkActive = shiftWasdMode && shiftPressed
+                shiftWalkActive = shiftWasdMode && shiftPressed,
+                lastHorizontal = lastHorizontal,
+                lastVertical = lastVertical
             )
             if (target == null) {
                 if (touchDown) {
