@@ -147,13 +147,21 @@ class MultiTouchInjector {
 
     private fun enqueue(ev: QueuedTouch) {
         queueLock.withLock {
-            // Coalesce consecutive MOVE for same pointerId so high-polling mouse never floods UP/DOWN
+            // Coalesce latest pending MOVE for same pointerId even when interleaved with other pointers,
+            // stopping at any DOWN/UP/CANCEL_ALL boundary to preserve exact event ordering.
             if (ev.type == 1) {
-                val tail = queue.peekLast()
-                if (tail != null && tail.type == 1 && tail.pointerId == ev.pointerId) {
-                    tail.x = ev.x
-                    tail.y = ev.y
-                    return
+                val it = queue.descendingIterator()
+                while (it.hasNext()) {
+                    val item = it.next()
+                    if (item.type == 3) break
+                    if (item.pointerId == ev.pointerId) {
+                        if (item.type == 1) {
+                            item.x = ev.x
+                            item.y = ev.y
+                            return
+                        }
+                        break
+                    }
                 }
             }
             // Never drop DOWN (0), UP (2), or CANCEL_ALL (3): evict oldest MOVE if full
