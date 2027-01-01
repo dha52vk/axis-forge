@@ -21,6 +21,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.dha.axisforge.R
 import com.dha.axisforge.graphics.AngleTextureManager
+import com.dha.axisforge.graphics.BypassChargingManager
 import com.dha.axisforge.graphics.DisplayColorManager
 import com.dha.axisforge.model.AppPreferences
 import com.dha.axisforge.model.ColorSettings
@@ -421,6 +422,8 @@ object MainGraphicsDialogs {
         val swHeadsUp = v.findViewById<SwitchCompat>(R.id.swHeadsUp)
         val swGamePerf = v.findViewById<SwitchCompat>(R.id.swGamePerf)
         val swAnimations = v.findViewById<SwitchCompat>(R.id.swAnimations)
+        val swBypassCharging = v.findViewById<SwitchCompat>(R.id.swBypassCharging)
+        val rootReady = BypassChargingManager.isRootAvailable()
 
         swAutoBrightness.isChecked = current.disableAutoBrightness
         swDnd.isChecked = current.enableDnd
@@ -430,6 +433,9 @@ object MainGraphicsDialogs {
         swGamePerf.isChecked = current.gamePerformanceMode && Build.VERSION.SDK_INT >= 31
         if (Build.VERSION.SDK_INT < 31) swGamePerf.alpha = 0.5f
         swAnimations.isChecked = current.disableSystemAnimations
+        swBypassCharging.isEnabled = rootReady
+        swBypassCharging.isChecked = current.bypassCharging && rootReady
+        if (!rootReady) swBypassCharging.alpha = 0.5f
 
         v.findViewById<View>(R.id.btnCancel).setOnClickListener { dialog.dismiss() }
         v.findViewById<View>(R.id.btnSave).setOnClickListener {
@@ -442,7 +448,8 @@ object MainGraphicsDialogs {
                     clearMemory = swClearMemory.isChecked,
                     disableHeadsUp = swHeadsUp.isChecked,
                     gamePerformanceMode = swGamePerf.isChecked && Build.VERSION.SDK_INT >= 31,
-                    disableSystemAnimations = swAnimations.isChecked
+                    disableSystemAnimations = swAnimations.isChecked,
+                    bypassCharging = swBypassCharging.isChecked && rootReady
                 )
             )
             Toast.makeText(activity, R.string.launch_options_saved, Toast.LENGTH_SHORT).show()

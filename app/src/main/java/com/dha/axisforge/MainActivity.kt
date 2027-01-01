@@ -61,6 +61,7 @@ import androidx.recyclerview.widget.LinearSnapHelper
 import androidx.recyclerview.widget.RecyclerView
 import com.dha.axisforge.engine.EvdevKeyMapper
 import com.dha.axisforge.graphics.AngleTextureManager
+import com.dha.axisforge.graphics.BypassChargingManager
 import com.dha.axisforge.ui.widget.GameListScrollbar
 import com.dha.axisforge.ui.widget.dp
 import com.dha.axisforge.service.DiagnosticsLogger
@@ -106,6 +107,8 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
     private var resetResolutionBar: View? = null
     private var tvResolutionOverrideStatus: TextView? = null
     private var btnResetResolution: View? = null
+    private var restoreChargingBar: View? = null
+    private var btnRestoreCharging: View? = null
 
     // Portrait views
     private var gameRecycler: RecyclerView? = null
@@ -164,7 +167,10 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
     private val shizukuConnListener: (Boolean) -> Unit = { connected ->
         runOnUiThread {
             updatePermissionUI()
-            if (connected) refreshResolutionOverrideUI()
+            if (connected) {
+                refreshResolutionOverrideUI()
+                refreshBypassChargingUI()
+            }
         }
     }
 
@@ -375,6 +381,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         updatePeripheralUI()
         ShizukuServiceManager.bind(this)
         refreshResolutionOverrideUI()
+        refreshBypassChargingUI()
     }
 
     override fun onPause() {
@@ -505,6 +512,10 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         btnResetResolution = findViewById<View>(R.id.btnResetResolution)?.apply {
             setOnClickListener { resetDisplayResolution() }
         }
+        restoreChargingBar = findViewById(R.id.restoreChargingBar)
+        btnRestoreCharging = findViewById<View>(R.id.btnRestoreCharging)?.apply {
+            setOnClickListener { restoreBypassCharging() }
+        }
 
         findViewById<View>(R.id.addButton).setOnClickListener { showAppPickerDialog() }
         findViewById<View>(R.id.inputDeviceRow).setOnClickListener { showInputDevicesDialog() }
@@ -606,6 +617,35 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
                     Toast.LENGTH_SHORT
                 ).show()
                 refreshResolutionOverrideUI()
+            }
+        }
+    }
+
+    private fun refreshBypassChargingUI() {
+        lifecycleScope.launch(Dispatchers.IO) {
+            val state = BypassChargingManager.queryState(this@MainActivity)
+            withContext(Dispatchers.Main) {
+                if (isFinishing || isDestroyed) return@withContext
+                val vis = if (state.active) View.VISIBLE else View.GONE
+                restoreChargingBar?.visibility = vis
+                btnRestoreCharging?.visibility = vis
+            }
+        }
+    }
+
+    private fun restoreBypassCharging() {
+        btnRestoreCharging?.isEnabled = false
+        lifecycleScope.launch(Dispatchers.IO) {
+            val ok = BypassChargingManager.restore(this@MainActivity)
+            withContext(Dispatchers.Main) {
+                if (isFinishing || isDestroyed) return@withContext
+                btnRestoreCharging?.isEnabled = true
+                Toast.makeText(
+                    this@MainActivity,
+                    getString(if (ok) R.string.bypass_charging_restored else R.string.bypass_charging_restore_failed),
+                    Toast.LENGTH_SHORT
+                ).show()
+                refreshBypassChargingUI()
             }
         }
     }

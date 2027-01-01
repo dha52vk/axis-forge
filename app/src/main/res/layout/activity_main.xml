@@ -180,6 +180,50 @@
             android:textSize="12sp" />
     </LinearLayout>
 
+    <!-- Bypass Charging Active Banner (Root only, visible when bypass charging is active) -->
+    <LinearLayout
+        android:id="@+id/restoreChargingBar"
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/bg_af_card"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:fontFamily="sans-serif-medium"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:singleLine="true"
+            android:text="@string/bypass_charging_active_label"
+            android:textColor="@color/af_warn"
+            android:textSize="12sp" />
+
+        <View
+            android:layout_width="1dp"
+            android:layout_height="match_parent"
+            android:background="@color/af_stroke" />
+
+        <TextView
+            android:id="@+id/btnRestoreCharging"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:clickable="true"
+            android:focusable="true"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:text="@string/bypass_charging_restore_button"
+            android:textColor="@color/af_text"
+            android:textSize="12sp" />
+    </LinearLayout>
+
     <!-- Games Section Header (borderless typographic header + secondary Add button) -->
     <LinearLayout
         android:layout_width="match_parent"

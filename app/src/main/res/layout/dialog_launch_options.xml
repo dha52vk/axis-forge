@@ -80,6 +80,22 @@
             android:textColor="@color/af_text"
             android:textSize="13sp" />
 
+        <androidx.appcompat.widget.SwitchCompat
+            android:id="@+id/swBypassCharging"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:text="@string/launch_opt_bypass_charging"
+            android:textColor="@color/af_text"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/tvBypassRootHint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/launch_opt_bypass_root_only"
+            android:textColor="@color/af_text_muted"
+            android:textSize="12sp" />
+
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
