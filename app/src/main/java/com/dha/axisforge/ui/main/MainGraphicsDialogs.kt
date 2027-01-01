@@ -428,12 +428,20 @@ object MainGraphicsDialogs {
             v.findViewById<TextView>(R.id.btnBypassCool),
             v.findViewById<TextView>(R.id.btnBypassCutoff)
         )
+        val coolPresetGroup = v.findViewById<View>(R.id.coolChargePresetGroup)
+        val presetBtns = listOf(
+            v.findViewById<TextView>(R.id.btnPresetLight),
+            v.findViewById<TextView>(R.id.btnPresetBalanced),
+            v.findViewById<TextView>(R.id.btnPresetMax)
+        )
+        val tvBypassDesc = v.findViewById<TextView>(R.id.tvBypassRootHint)
         val rootReady = BypassChargingManager.isRootAvailable()
         var selectedBypassMode = if (rootReady) current.bypassChargingMode.coerceIn(0, 2) else 0
+        var selectedCoolPreset = current.bypassCoolPreset.coerceIn(0, 2)
 
-        fun refreshBypassStrip() {
-            bypassBtns.forEachIndexed { idx, tv ->
-                val active = idx == selectedBypassMode
+        fun renderStrip(btns: List<TextView>, selectedIdx: Int) {
+            btns.forEachIndexed { idx, tv ->
+                val active = idx == selectedIdx
                 tv.setBackgroundResource(if (active) R.drawable.bg_af_slot_active else 0)
                 tv.setTextColor(
                     ContextCompat.getColor(
@@ -443,16 +451,46 @@ object MainGraphicsDialogs {
                 )
             }
         }
+
+        fun refreshChargingUi() {
+            renderStrip(bypassBtns, selectedBypassMode)
+            renderStrip(presetBtns, selectedCoolPreset)
+            coolPresetGroup.visibility = if (rootReady && selectedBypassMode == BypassChargingManager.MODE_COOL_CHARGE) {
+                View.VISIBLE
+            } else {
+                View.GONE
+            }
+            val descRes = when {
+                !rootReady -> R.string.launch_opt_bypass_root_only
+                selectedBypassMode == BypassChargingManager.MODE_COOL_CHARGE -> when (selectedCoolPreset) {
+                    BypassChargingManager.PRESET_LIGHT -> R.string.launch_opt_bypass_desc_light
+                    BypassChargingManager.PRESET_MAX_COOL -> R.string.launch_opt_bypass_desc_max
+                    else -> R.string.launch_opt_bypass_desc_balanced
+                }
+                selectedBypassMode == BypassChargingManager.MODE_BYPASS_CUTOFF -> R.string.launch_opt_bypass_desc_cutoff
+                else -> R.string.launch_opt_bypass_desc_off
+            }
+            tvBypassDesc.setText(descRes)
+        }
+
         bypassBtns.forEachIndexed { idx, tv ->
             tv.isEnabled = rootReady
             tv.setOnClickListener {
                 if (!rootReady) return@setOnClickListener
                 selectedBypassMode = idx
-                refreshBypassStrip()
+                refreshChargingUi()
+            }
+        }
+        presetBtns.forEachIndexed { idx, tv ->
+            tv.isEnabled = rootReady
+            tv.setOnClickListener {
+                if (!rootReady) return@setOnClickListener
+                selectedCoolPreset = idx
+                refreshChargingUi()
             }
         }
         if (!rootReady) bypassStrip.alpha = 0.5f
-        refreshBypassStrip()
+        refreshChargingUi()
 
         swAutoBrightness.isChecked = current.disableAutoBrightness
         swDnd.isChecked = current.enableDnd
@@ -475,7 +513,8 @@ object MainGraphicsDialogs {
                     disableHeadsUp = swHeadsUp.isChecked,
                     gamePerformanceMode = swGamePerf.isChecked && Build.VERSION.SDK_INT >= 31,
                     disableSystemAnimations = swAnimations.isChecked,
-                    bypassChargingMode = if (rootReady) selectedBypassMode else 0
+                    bypassChargingMode = if (rootReady) selectedBypassMode else 0,
+                    bypassCoolPreset = selectedCoolPreset
                 )
             )
             Toast.makeText(activity, R.string.launch_options_saved, Toast.LENGTH_SHORT).show()

@@ -80,10 +80,16 @@
             android:textColor="@color/af_text"
             android:textSize="13sp" />
 
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="8dp"
+            android:background="@color/af_stroke" />
+
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="12dp"
             android:fontFamily="sans-serif-medium"
             android:text="@string/launch_opt_bypass_charging"
             android:textColor="@color/af_text"
@@ -94,7 +100,6 @@
             android:layout_width="match_parent"
             android:layout_height="36dp"
             android:layout_marginTop="8dp"
-            android:layout_marginBottom="4dp"
             android:background="@drawable/bg_af_btn"
             android:orientation="horizontal">
 
@@ -151,11 +156,89 @@
                 android:textSize="12sp" />
         </LinearLayout>
 
+        <LinearLayout
+            android:id="@+id/coolChargePresetGroup"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/launch_opt_bypass_preset_label"
+                android:textColor="@color/af_text_muted"
+                android:textSize="12sp" />
+
+            <LinearLayout
+                android:id="@+id/bypassPresetStrip"
+                android:layout_width="match_parent"
+                android:layout_height="36dp"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/bg_af_btn"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/btnPresetLight"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:text="@string/launch_opt_bypass_preset_light"
+                    android:textColor="@color/af_text_muted"
+                    android:textSize="12sp" />
+
+                <View
+                    android:layout_width="1dp"
+                    android:layout_height="match_parent"
+                    android:background="@color/af_stroke" />
+
+                <TextView
+                    android:id="@+id/btnPresetBalanced"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:text="@string/launch_opt_bypass_preset_balanced"
+                    android:textColor="@color/af_text_muted"
+                    android:textSize="12sp" />
+
+                <View
+                    android:layout_width="1dp"
+                    android:layout_height="match_parent"
+                    android:background="@color/af_stroke" />
+
+                <TextView
+                    android:id="@+id/btnPresetMax"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:text="@string/launch_opt_bypass_preset_max"
+                    android:textColor="@color/af_text_muted"
+                    android:textSize="12sp" />
+            </LinearLayout>
+        </LinearLayout>
+
         <TextView
             android:id="@+id/tvBypassRootHint"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/launch_opt_bypass_root_only"
+            android:layout_marginTop="8dp"
+            android:text="@string/launch_opt_bypass_desc_off"
             android:textColor="@color/af_text_muted"
             android:textSize="12sp" />
 

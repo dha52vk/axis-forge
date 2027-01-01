@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.BatteryManager
 import com.dha.axisforge.model.AppPreferences
 import com.dha.axisforge.service.ShizukuServiceManager
+import kotlin.math.roundToInt
 
 /**
  * Root-only charging controller with two modes:
@@ -15,6 +16,9 @@ object BypassChargingManager {
     const val MODE_OFF = 0
     const val MODE_COOL_CHARGE = 1
     const val MODE_BYPASS_CUTOFF = 2
+    const val PRESET_LIGHT = 0
+    const val PRESET_BALANCED = 1
+    const val PRESET_MAX_COOL = 2
     const val LOW_BATTERY_THRESHOLD = 20
 
     private const val KEY_ACTIVE = "bypass_chg_active"
@@ -26,7 +30,6 @@ object BypassChargingManager {
     private const val PATH_CHARGE_CONTROL_LIMIT = "/sys/class/power_supply/battery/charge_control_limit"
     private const val PATH_CHARGE_CONTROL_LIMIT_MAX = "/sys/class/power_supply/battery/charge_control_limit_max"
     private const val PATH_CONSTANT_CHARGE_CURRENT = "/sys/class/power_supply/battery/constant_charge_current"
-    private const val COOL_CHARGE_CURRENT_UA = "500000"
 
     data class SwitchSpec(
         val path: String,
@@ -72,12 +75,16 @@ object BypassChargingManager {
     fun shouldAutoRestoreForLowBattery(batteryLevel: Int): Boolean =
         batteryLevel in 1..LOW_BATTERY_THRESHOLD
 
-    fun enable(context: Context, mode: Int = MODE_BYPASS_CUTOFF): Boolean {
+    fun enable(
+        context: Context,
+        mode: Int = MODE_BYPASS_CUTOFF,
+        coolPreset: Int = PRESET_BALANCED
+    ): Boolean {
         if (mode == MODE_OFF || !isRootAvailable()) return false
         if (shouldAutoRestoreForLowBattery(readBatteryLevel(context))) return false
 
         val spec = when (mode) {
-            MODE_COOL_CHARGE -> findCoolChargeSwitch()
+            MODE_COOL_CHARGE -> findCoolChargeSwitch(coolPreset)
             MODE_BYPASS_CUTOFF -> findSupportedSwitch()
             else -> null
         } ?: return false
@@ -187,10 +194,23 @@ object BypassChargingManager {
         return SWITCH_SPECS.firstOrNull { spec -> values[spec.path] == spec.enableVal }
     }
 
-    internal fun computeCoolChargeLimitLevel(maxLevel: Int): Int =
-        if (maxLevel >= 3) maxLevel - 1 else maxLevel.coerceAtLeast(1)
+    internal fun computeCoolChargeLimitLevel(maxLevel: Int, preset: Int = PRESET_BALANCED): Int {
+        if (maxLevel <= 1) return 1
+        val cap = if (maxLevel >= 3) maxLevel - 1 else maxLevel
+        return when (preset) {
+            PRESET_LIGHT -> (maxLevel * 0.70f).roundToInt().coerceIn(1, cap)
+            PRESET_MAX_COOL -> cap
+            else -> (maxLevel * 0.85f).roundToInt().coerceIn(1, cap)
+        }
+    }
 
-    private fun findCoolChargeSwitch(): SwitchSpec? {
+    internal fun coolChargeCurrentUa(preset: Int): String = when (preset) {
+        PRESET_LIGHT -> "1500000"
+        PRESET_MAX_COOL -> "500000"
+        else -> "1000000"
+    }
+
+    private fun findCoolChargeSwitch(preset: Int): SwitchSpec? {
         val probe = ShizukuServiceManager.executeShell(
             "[ -w $PATH_CHARGE_CONTROL_LIMIT ] && echo LIMIT=\$(cat $PATH_CHARGE_CONTROL_LIMIT_MAX 2>/dev/null); " +
                 "[ -w $PATH_CONSTANT_CHARGE_CURRENT ] && echo FCC=\$(cat $PATH_CONSTANT_CHARGE_CURRENT 2>/dev/null)"
@@ -209,14 +229,14 @@ object BypassChargingManager {
         if (limitMax != null && limitMax > 0) {
             return SwitchSpec(
                 path = PATH_CHARGE_CONTROL_LIMIT,
-                enableVal = computeCoolChargeLimitLevel(limitMax).toString(),
+                enableVal = computeCoolChargeLimitLevel(limitMax, preset).toString(),
                 restoreVal = "0"
             )
         }
         if (currentFcc != null) {
             return SwitchSpec(
                 path = PATH_CONSTANT_CHARGE_CURRENT,
-                enableVal = COOL_CHARGE_CURRENT_UA,
+                enableVal = coolChargeCurrentUa(preset),
                 restoreVal = currentFcc!!
             )
         }

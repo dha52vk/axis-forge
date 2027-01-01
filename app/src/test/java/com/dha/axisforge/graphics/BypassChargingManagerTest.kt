@@ -51,10 +51,15 @@ class BypassChargingManagerTest {
     }
 
     @Test
-    fun computeCoolChargeLimitLevel_staysJustBelowMaxToKeepUsbPower() {
-        assertEquals(15, BypassChargingManager.computeCoolChargeLimitLevel(16))
-        assertEquals(2, BypassChargingManager.computeCoolChargeLimitLevel(3))
-        assertEquals(2, BypassChargingManager.computeCoolChargeLimitLevel(2))
-        assertEquals(1, BypassChargingManager.computeCoolChargeLimitLevel(1))
+    fun computeCoolChargeLimitLevel_mapsPresetsProportionally() {
+        assertEquals(11, BypassChargingManager.computeCoolChargeLimitLevel(16, BypassChargingManager.PRESET_LIGHT))
+        assertEquals(14, BypassChargingManager.computeCoolChargeLimitLevel(16, BypassChargingManager.PRESET_BALANCED))
+        assertEquals(15, BypassChargingManager.computeCoolChargeLimitLevel(16, BypassChargingManager.PRESET_MAX_COOL))
+        assertEquals(2, BypassChargingManager.computeCoolChargeLimitLevel(3, BypassChargingManager.PRESET_MAX_COOL))
+        assertEquals(2, BypassChargingManager.computeCoolChargeLimitLevel(2, BypassChargingManager.PRESET_MAX_COOL))
+        assertEquals(1, BypassChargingManager.computeCoolChargeLimitLevel(1, BypassChargingManager.PRESET_LIGHT))
+        assertEquals("1500000", BypassChargingManager.coolChargeCurrentUa(BypassChargingManager.PRESET_LIGHT))
+        assertEquals("1000000", BypassChargingManager.coolChargeCurrentUa(BypassChargingManager.PRESET_BALANCED))
+        assertEquals("500000", BypassChargingManager.coolChargeCurrentUa(BypassChargingManager.PRESET_MAX_COOL))
     }
 }

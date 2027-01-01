@@ -100,7 +100,7 @@ object LaunchOptionsManager {
         }
 
         if (options.bypassChargingMode > 0 && BypassChargingManager.isRootAvailable()) {
-            if (BypassChargingManager.enable(context, options.bypassChargingMode)) {
+            if (BypassChargingManager.enable(context, options.bypassChargingMode, options.bypassCoolPreset)) {
                 needsRestore = true
             }
         }
