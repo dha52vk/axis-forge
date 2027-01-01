@@ -371,11 +371,12 @@ object AppPreferences {
         val clearMemory: Boolean = false,
         val disableHeadsUp: Boolean = false,
         val gamePerformanceMode: Boolean = false,
-        val disableSystemAnimations: Boolean = false
+        val disableSystemAnimations: Boolean = false,
+        val bypassCharging: Boolean = false
     ) {
         val isAnyEnabled: Boolean
             get() = disableAutoBrightness || enableDnd || clearMemory ||
-                disableHeadsUp || gamePerformanceMode || disableSystemAnimations
+                disableHeadsUp || gamePerformanceMode || disableSystemAnimations || bypassCharging
     }
 
     fun getLaunchOptions(context: Context, pkg: String): LaunchOptions {
@@ -386,7 +387,8 @@ object AppPreferences {
             clearMemory = p.getBoolean(KeyPositionManager.settingKey("launch_opt_clear_memory", pkg), false),
             disableHeadsUp = p.getBoolean(KeyPositionManager.settingKey("launch_opt_heads_up", pkg), false),
             gamePerformanceMode = p.getBoolean(KeyPositionManager.settingKey("launch_opt_game_perf", pkg), false),
-            disableSystemAnimations = p.getBoolean(KeyPositionManager.settingKey("launch_opt_animations", pkg), false)
+            disableSystemAnimations = p.getBoolean(KeyPositionManager.settingKey("launch_opt_animations", pkg), false),
+            bypassCharging = p.getBoolean(KeyPositionManager.settingKey("launch_opt_bypass_charging", pkg), false)
         )
     }
 
@@ -398,6 +400,7 @@ object AppPreferences {
             .putBoolean(KeyPositionManager.settingKey("launch_opt_heads_up", pkg), options.disableHeadsUp)
             .putBoolean(KeyPositionManager.settingKey("launch_opt_game_perf", pkg), options.gamePerformanceMode)
             .putBoolean(KeyPositionManager.settingKey("launch_opt_animations", pkg), options.disableSystemAnimations)
+            .putBoolean(KeyPositionManager.settingKey("launch_opt_bypass_charging", pkg), options.bypassCharging)
             .apply()
     }
 

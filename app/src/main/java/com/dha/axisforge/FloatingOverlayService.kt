@@ -72,6 +72,7 @@ import com.dha.axisforge.ui.widget.dp
 import com.dha.axisforge.engine.MacroEngine
 import com.dha.axisforge.engine.MacroScriptCodec
 import com.dha.axisforge.graphics.AngleTextureManager
+import com.dha.axisforge.graphics.BypassChargingManager
 import com.dha.axisforge.graphics.DisplayColorManager
 import com.dha.axisforge.graphics.LaunchOptionsManager
 import com.dha.axisforge.graphics.FpsMonitor
@@ -384,6 +385,25 @@ class FloatingOverlayService : Service() {
                 setInGame(false)
                 mainHandler.postDelayed(this, FG_POLL_INTERVAL_MS)
                 return
+            }
+            if (BypassChargingManager.hasSavedActiveState(this@FloatingOverlayService) &&
+                BypassChargingManager.shouldAutoRestoreForLowBattery(
+                    BypassChargingManager.readBatteryLevel(this@FloatingOverlayService)
+                )
+            ) {
+                val appCtx = applicationContext
+                bgExecutor.execute {
+                    if (BypassChargingManager.restore(appCtx)) {
+                        mainHandler.post {
+                            showOverlayToast(
+                                localizedContext().getString(
+                                    R.string.bypass_charging_low_battery_restored,
+                                    BypassChargingManager.LOW_BATTERY_THRESHOLD
+                                )
+                            )
+                        }
+                    }
+                }
             }
             val svc = ShizukuServiceManager.service
             if (svc != null && fgCheckInFlight.compareAndSet(false, true)) {

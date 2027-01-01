@@ -99,6 +99,12 @@ object LaunchOptionsManager {
             needsRestore = true
         }
 
+        if (options.bypassCharging && BypassChargingManager.isRootAvailable()) {
+            if (BypassChargingManager.enable(context)) {
+                needsRestore = true
+            }
+        }
+
         if (needsRestore) {
             ed.putBoolean(PREFS_BK_ACTIVE, true)
         }
@@ -108,6 +114,7 @@ object LaunchOptionsManager {
     fun hasPendingRestore(context: Context): Boolean {
         val prefs = AppPreferences.enginePrefs(context)
         return prefs.getBoolean(PREFS_BK_ACTIVE, false) ||
+            BypassChargingManager.hasSavedActiveState(context) ||
             prefs.contains(BK_BRIGHTNESS_MODE) ||
             prefs.contains(BK_ZEN_MODE) ||
             prefs.contains(BK_HEADS_UP) ||
@@ -163,6 +170,10 @@ object LaunchOptionsManager {
                     "settings put global transition_animation_scale $tAnim; " +
                     "settings put global animator_duration_scale $dAnim"
             )
+        }
+
+        if (BypassChargingManager.hasSavedActiveState(context)) {
+            BypassChargingManager.restore(context)
         }
 
         prefs.edit()
