@@ -69,6 +69,9 @@ class MultiTouchInjector {
     private var setDisplayIdMethod: Method? = null
 
     private val worker = Thread({
+        runCatching {
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY)
+        }
         while (running.get()) {
             val ev = queueLock.withLock {
                 while (queue.isEmpty() && running.get()) {

@@ -58,35 +58,52 @@ internal class OverlayCursorController(
     private var crosshairView: View? = null
     var cursorWindowSeq: Long = -1L
     private var cursorElevateScheduled = false
+    private var idlePollScheduled = false
 
     private val elevateCursorRunnable = Runnable {
         cursorElevateScheduled = false
         ensureCursorOnTop()
     }
 
-    private val cursorFrameCallback = object : Choreographer.FrameCallback {
-        override fun doFrame(frameTimeNanos: Long) {
-            if (!cursorChoreoRunning) return
-            if (host.inGame) {
-                val svc = ShizukuServiceManager.service
-                if (svc != null && svc.isActive) {
-                    runCatching {
-                        val vmPacked = svc.takeVirtualMouseStatePacked()
-                        val fpsMode = (vmPacked and 1L) != 0L
-                        val y = ((vmPacked ushr 1) and 0x7fffffffL).toInt()
-                        val x = ((vmPacked ushr 32) and 0x7fffffffL).toInt()
-                        val cursorShouldShow = !fpsMode || host.isMenuOpen || host.isEditMode
-                        updateCursorPosition(x, y, cursorShouldShow)
-                        if (lastFpsModeActive != fpsMode) {
-                            lastFpsModeActive = fpsMode
-                            updateCrosshairVisibility()
-                        }
+    private val idleCursorPollRunnable = Runnable {
+        idlePollScheduled = false
+        if (!cursorChoreoRunning) return@Runnable
+        pollVirtualMouseAndScheduleNext()
+    }
+
+    private val cursorFrameCallback = Choreographer.FrameCallback {
+        if (!cursorChoreoRunning) return@FrameCallback
+        pollVirtualMouseAndScheduleNext()
+    }
+
+    private fun pollVirtualMouseAndScheduleNext() {
+        var cursorVisible = false
+        if (host.inGame) {
+            val svc = ShizukuServiceManager.service
+            if (svc != null && svc.isActive) {
+                runCatching {
+                    val vmPacked = svc.takeVirtualMouseStatePacked()
+                    val fpsMode = (vmPacked and 1L) != 0L
+                    val y = ((vmPacked ushr 1) and 0x7fffffffL).toInt()
+                    val x = ((vmPacked ushr 32) and 0x7fffffffL).toInt()
+                    cursorVisible = !fpsMode || host.isMenuOpen || host.isEditMode
+                    updateCursorPosition(x, y, cursorVisible)
+                    if (lastFpsModeActive != fpsMode) {
+                        lastFpsModeActive = fpsMode
+                        updateCrosshairVisibility()
                     }
                 }
             }
-            if (cursorChoreoRunning) {
-                Choreographer.getInstance().postFrameCallback(this)
+        }
+        if (!cursorChoreoRunning) return
+        if (host.inGame && !cursorVisible) {
+            // Cursor is hidden in FPS Look: throttle IPC to ~30Hz while still revealing within <= 33ms
+            if (!idlePollScheduled) {
+                idlePollScheduled = true
+                mainHandler.postDelayed(idleCursorPollRunnable, 33L)
             }
+        } else {
+            Choreographer.getInstance().postFrameCallback(cursorFrameCallback)
         }
     }
 
@@ -98,6 +115,8 @@ internal class OverlayCursorController(
 
     fun stopChoreographer() {
         cursorChoreoRunning = false
+        idlePollScheduled = false
+        mainHandler.removeCallbacks(idleCursorPollRunnable)
         runCatching { Choreographer.getInstance().removeFrameCallback(cursorFrameCallback) }
     }
 
@@ -259,6 +278,8 @@ internal class OverlayCursorController(
         crosshairView = null
         cursorWindowSeq = -1L
         cursorElevateScheduled = false
+        idlePollScheduled = false
         mainHandler.removeCallbacks(elevateCursorRunnable)
+        mainHandler.removeCallbacks(idleCursorPollRunnable)
     }
 }

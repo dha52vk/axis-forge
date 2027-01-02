@@ -14,6 +14,7 @@ class FpsMonitor {
     private var cachedPkg: String = ""
     private var prevMaxTsNs: Long = 0L
     private var prevElapsedMs: Long = 0L
+    private var stagnantLayerCount: Int = 0
     private var prevGfxTotalFrames: Long = -1L
     private var prevGfxElapsedMs: Long = 0L
 
@@ -33,6 +34,7 @@ class FpsMonitor {
         cachedPkg = ""
         prevMaxTsNs = 0L
         prevElapsedMs = 0L
+        stagnantLayerCount = 0
         prevGfxTotalFrames = -1L
         prevGfxElapsedMs = 0L
     }
@@ -60,12 +62,13 @@ class FpsMonitor {
         val nowMs = SystemClock.elapsedRealtime()
         var raw = ""
 
-        if (cachedLayer.isNotEmpty() && nowMs - cachedLayerElapsedMs < 5000L) {
+        if (cachedLayer.isNotEmpty() && nowMs - cachedLayerElapsedMs < 30_000L) {
             val out = ShizukuServiceManager.executeShell("dumpsys SurfaceFlinger --latency ${shellQuote(cachedLayer)}")
             if (parseTimestamps(out).isNotEmpty()) {
                 raw = out
             } else {
                 cachedLayer = ""
+                stagnantLayerCount = 0
             }
         }
 
@@ -119,6 +122,16 @@ class FpsMonitor {
             } else {
                 recent.size
             }
+        }
+
+        if (prevMaxTsNs > 0L && maxTs == prevMaxTsNs) {
+            stagnantLayerCount++
+            if (stagnantLayerCount >= 2) {
+                cachedLayer = ""
+                stagnantLayerCount = 0
+            }
+        } else {
+            stagnantLayerCount = 0
         }
 
         prevMaxTsNs = maxTs
