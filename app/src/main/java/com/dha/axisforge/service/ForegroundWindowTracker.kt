@@ -18,7 +18,19 @@ internal class ForegroundWindowTracker(
     }
 
     fun getForegroundPackage(displayId: Int): String {
-        // 1. Primary: dumpsys activity activities (topResumedActivity stays on the game even while our overlay menu/editor is shown)
+        // 1. Primary: ActivityManager.getRunningTasks (direct Binder call, zero shell fork overhead)
+        val taskPkg = runCatching {
+            val sysCtx = getSystemContext() ?: return@runCatching ""
+            val am = sysCtx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            @Suppress("DEPRECATION")
+            val tasks = am.getRunningTasks(if (displayId == 0) 1 else 20)
+            tasks?.firstOrNull { task ->
+                displayId == 0 || getTaskDisplayId(task) == displayId
+            }?.topActivity?.packageName.orEmpty()
+        }.getOrDefault("")
+        if (taskPkg.isNotEmpty()) return taskPkg
+
+        // 2. Fallback: dumpsys activity activities (topResumedActivity stays on the game even while overlay is shown)
         val actDump = executeShell("dumpsys activity activities | grep -E 'topResumedActivity|ResumedActivity|mResumedActivity'")
         if (actDump.isNotBlank() && !actDump.startsWith("ERROR:")) {
             val lines = actDump.lineSequence().toList()
@@ -32,17 +44,6 @@ internal class ForegroundWindowTracker(
                 }
             }
         }
-        // 2. Fallback: ActivityManager.getRunningTasks
-        val taskPkg = runCatching {
-            val sysCtx = getSystemContext() ?: return@runCatching ""
-            val am = sysCtx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-            @Suppress("DEPRECATION")
-            val tasks = am.getRunningTasks(if (displayId == 0) 1 else 20)
-            tasks?.firstOrNull { task ->
-                displayId == 0 || getTaskDisplayId(task) == displayId
-            }?.topActivity?.packageName.orEmpty()
-        }.getOrDefault("")
-        if (taskPkg.isNotEmpty()) return taskPkg
 
         // 3. Fallback: dumpsys window windows (mFocusedApp only — ignores overlay windows)
         val winDump = executeShell("dumpsys window windows | grep -E 'mFocusedApp'")

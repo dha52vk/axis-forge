@@ -144,6 +144,7 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
     private val activeKeyPointers = ConcurrentHashMap<Long, Pair<Float, Float>>()
     private val autoTapFlags = ConcurrentHashMap<String, AtomicBoolean>()
     private val activeRadials = ConcurrentHashMap<String, RadialState>()
+    private val scrollReleaseRunnables = ConcurrentHashMap<String, Runnable>()
     private val pressedKeys = ConcurrentHashMap.newKeySet<String>()
     private val diagBuffer = ArrayDeque<String>(256)
 
@@ -173,7 +174,7 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
     private val imeCheckRunnable = object : Runnable {
         override fun run() {
             if (!active) return
-            if (!capturingKey && imeCheckInFlight.compareAndSet(false, true)) {
+            if (!capturingKey && !paused && !inputDisabled && imeCheckInFlight.compareAndSet(false, true)) {
                 imeExecutor.execute {
                     val shouldType = runCatching { foregroundTracker.detectImeVisible() }.getOrDefault(false)
                     imeCheckInFlight.set(false)
@@ -188,7 +189,7 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
                     }
                 }
             }
-            handler.postDelayed(this, 800L)
+            handler.postDelayed(this, 1500L)
         }
     }
 
@@ -406,6 +407,8 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
     }
 
     private fun releaseAllHeldInputs() {
+        scrollReleaseRunnables.values.forEach { handler.removeCallbacks(it) }
+        scrollReleaseRunnables.clear()
         macroEngine.stopAll()
         autoTapFlags.values.forEach { it.set(false) }
         autoTapFlags.clear()
@@ -557,8 +560,18 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
                 return
             }
             if (!paused && !inputDisabled) {
+                scrollReleaseRunnables.remove(scrollKey)?.let { prev ->
+                    handler.removeCallbacks(prev)
+                    handleKeyEvent(scrollKey, false)
+                }
                 handleKeyEvent(scrollKey, true)
-                handler.postDelayed({ handleKeyEvent(scrollKey, false) }, 30L)
+                lateinit var releaseTask: Runnable
+                releaseTask = Runnable {
+                    scrollReleaseRunnables.remove(scrollKey, releaseTask)
+                    handleKeyEvent(scrollKey, false)
+                }
+                scrollReleaseRunnables[scrollKey] = releaseTask
+                handler.postDelayed(releaseTask, 30L)
             }
             return
         }
