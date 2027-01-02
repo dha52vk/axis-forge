@@ -421,5 +421,7 @@ Higher = Heavier Response (typical: 50–80)"</string>
     <string name="backup_restore_done">Restored (%1$d prefs, %2$d assets)</string>
     <string name="backup_restore_failed">Restore failed: %1$s</string>
     <string name="backup_section_title">Backup &amp; restore</string>
+    <string name="overlay_quick_reset">Reset aim &amp; touches</string>
+    <string name="overlay_quick_reset_done">Aim and touches reset</string>
     <string name="width_hint">Width</string>
 </resources>

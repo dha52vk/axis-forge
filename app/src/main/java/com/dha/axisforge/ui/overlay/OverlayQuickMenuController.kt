@@ -48,6 +48,7 @@ internal class OverlayQuickMenuController(
         fun onCrosshairClicked()
         fun onMappingsClicked()
         fun onToggleHintsClicked()
+        fun onResetAimClicked()
         fun onHideOverlayClicked()
         fun onExitClicked()
     }
@@ -373,6 +374,26 @@ internal class OverlayQuickMenuController(
         }
         grid.addView(exitBtn)
         panel.addView(grid)
+
+        val resetBtn = palette.makePillButton(
+            serviceContext,
+            serviceContext.getString(R.string.overlay_quick_reset),
+            bgColor = palette.bgElevated,
+            heightDp = 40,
+            radiusDp = 0,
+            strokeColor = palette.strokeSubtle
+        ) {
+            toggleMenu()
+            host.onResetAimClicked()
+        }.apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(40)
+            ).apply { topMargin = dp(8) }
+        }
+        panel.addView(resetBtn)
 
         val menuW = dp(272).coerceAtMost((host.screenWidth - dp(32)).coerceAtLeast(dp(220)))
         val params = host.baseOverlayParams(

@@ -274,6 +274,11 @@ class FloatingOverlayService : Service() {
                 updateHintsOverlay()
                 showOverlayToast(getString(if (hintsVisible) R.string.overlay_hints_on else R.string.overlay_hints_off))
             }
+            override fun onResetAimClicked() {
+                runCatching { ShizukuServiceManager.service?.prepareMappingSwitch() }
+                runCatching { ShizukuServiceManager.service?.resetAimAfterMappingSwitch() }
+                showOverlayToast(localizedContext().getString(R.string.overlay_quick_reset_done))
+            }
             override fun onHideOverlayClicked() {
                 overlayHidden = true
                 AppPreferences.setFloatingBubbleHidden(this@FloatingOverlayService, targetPackage, true)
