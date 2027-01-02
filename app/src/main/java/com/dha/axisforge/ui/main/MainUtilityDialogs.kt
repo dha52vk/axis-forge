@@ -10,7 +10,9 @@ import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.InputDevice
+import android.view.KeyEvent
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
@@ -27,6 +29,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.dha.axisforge.BuildConfig
 import com.dha.axisforge.R
+import com.dha.axisforge.engine.EvdevKeyMapper
 import com.dha.axisforge.model.GameEntry
 import com.dha.axisforge.service.UpdateChecker
 import com.dha.axisforge.ui.widget.GameListScrollbar
@@ -442,6 +445,59 @@ object MainUtilityDialogs {
             container.addView(tv)
         }
         v.findViewById<View>(R.id.btnCloseInputDevices).setOnClickListener { dialog.dismiss() }
+        attachLiveInputTester(dialog, v)
         dialog.show()
+    }
+
+    private fun attachLiveInputTester(dialog: AlertDialog, rootView: View) {
+        val tvLastKey = rootView.findViewById<TextView>(R.id.tvTesterLastKey)
+        val tvPolling = rootView.findViewById<TextView>(R.id.tvTesterPollingHz)
+        val timestamps = ArrayDeque<Long>()
+
+        dialog.setOnKeyListener { _, keyCode, event ->
+            if (keyCode == KeyEvent.KEYCODE_BACK) return@setOnKeyListener false
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                val label = EvdevKeyMapper.androidKeyCodeToKeyName(keyCode)
+                    ?.let(EvdevKeyMapper::toShortLabel)
+                    ?: KeyEvent.keyCodeToString(keyCode).removePrefix("KEYCODE_")
+                tvLastKey.text = label
+                return@setOnKeyListener true
+            }
+            false
+        }
+
+        rootView.setOnGenericMotionListener { _, ev ->
+            val isMouse = (ev.source and InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE
+            if (!isMouse) return@setOnGenericMotionListener false
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_HOVER_MOVE, MotionEvent.ACTION_MOVE -> {
+                    for (i in 0 until ev.historySize) {
+                        timestamps.addLast(ev.getHistoricalEventTime(i))
+                    }
+                    timestamps.addLast(ev.eventTime)
+                    val cutoff = ev.eventTime - 500L
+                    while (timestamps.isNotEmpty() && timestamps.first() < cutoff) {
+                        timestamps.removeFirst()
+                    }
+                    if (timestamps.size >= 2) {
+                        val spanMs = (timestamps.last() - timestamps.first()).coerceAtLeast(1L)
+                        val hz = ((timestamps.size - 1) * 1000L / spanMs).toInt().coerceIn(0, 8000)
+                        tvPolling.text = "$hz Hz"
+                    }
+                }
+                MotionEvent.ACTION_BUTTON_PRESS -> {
+                    val btn = when (ev.actionButton) {
+                        MotionEvent.BUTTON_PRIMARY -> "M-L"
+                        MotionEvent.BUTTON_SECONDARY -> "M-R"
+                        MotionEvent.BUTTON_TERTIARY -> "M-M"
+                        MotionEvent.BUTTON_BACK -> "M-S"
+                        MotionEvent.BUTTON_FORWARD -> "M-E"
+                        else -> null
+                    }
+                    if (btn != null) tvLastKey.text = btn
+                }
+            }
+            false
+        }
     }
 }

@@ -97,6 +97,7 @@ internal class OverlayEditorController(
     var editorOverlay: FrameLayout? = null
         private set
     private var editorGuideLayer: SwipeLineOverlayView? = null
+    private var overlapBannerView: TextView? = null
 
     var editMode: Boolean = false
     var hintsVisible: Boolean = true
@@ -425,6 +426,81 @@ internal class OverlayEditorController(
         )
     }
 
+    private fun addHudOverlapWarningBanner(root: FrameLayout, loc: Context) {
+        val banner = TextView(context).apply {
+            textSize = 12f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(palette.accentPrimary)
+            background = palette.makeCardBg(palette.bgSurface, 0, palette.accentPrimary, 1)
+            setPadding(context.dp(12), context.dp(8), context.dp(12), context.dp(8))
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+            gravity = Gravity.CENTER
+            isClickable = false
+            isFocusable = false
+        }
+        overlapBannerView = banner
+        root.addView(
+            banner,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            ).apply {
+                topMargin = context.dp(12)
+                marginStart = context.dp(16)
+                marginEnd = context.dp(16)
+            }
+        )
+        refreshHudOverlapBanner(loc)
+    }
+
+    private fun refreshHudOverlapBanner(loc: Context) {
+        val banner = overlapBannerView ?: return
+        val warning = findHudOverlapWarning(loc)
+        if (warning == null) {
+            banner.visibility = View.GONE
+        } else {
+            banner.text = warning
+            banner.visibility = View.VISIBLE
+        }
+    }
+
+    private fun findHudOverlapWarning(loc: Context): String? {
+        val w = host.screenWidth.coerceAtLeast(1)
+        val h = host.screenHeight.coerceAtLeast(1)
+        val joy = host.positions.firstOrNull { it.key == "KEY_WASD_JOYSTICK" }
+        val fps = host.positions.firstOrNull { it.key == "KEY_FPS_LOOK" }
+        val jx = joy?.let { AppPreferences.coordToRatioX(it.x) * w } ?: 0f
+        val jy = joy?.let { AppPreferences.coordToRatioY(it.y) * h } ?: 0f
+        val joyLimit = joy?.let { resolveWidgetSizePx(it, context.dp(130)) * 0.45f } ?: 0f
+        val fx = fps?.let { AppPreferences.coordToRatioX(it.x) * w } ?: 0f
+        val fy = fps?.let { AppPreferences.coordToRatioY(it.y) * h } ?: 0f
+        val fpsLimit = context.dp(48).toFloat()
+
+        val joyHits = mutableListOf<String>()
+        val fpsHits = mutableListOf<String>()
+        for (pos in host.positions) {
+            if (pos.key == "KEY_WASD_JOYSTICK" || pos.key == "KEY_FPS_LOOK" ||
+                pos.key == "KEY_HIDE_OVERLAY" || pos.key == "KEY_SWITCH_MAPPING"
+            ) continue
+            val px = AppPreferences.coordToRatioX(pos.x) * w
+            val py = AppPreferences.coordToRatioY(pos.y) * h
+            val label = EvdevKeyMapper.toShortLabel(pos.key)
+            if (joy != null && hypot(px - jx, py - jy) < joyLimit) joyHits += label
+            if (fps != null && hypot(px - fx, py - fy) < fpsLimit) fpsHits += label
+        }
+
+        val parts = mutableListOf<String>()
+        if (joyHits.isNotEmpty()) {
+            parts += loc.getString(R.string.editor_overlap_wasd, joyHits.distinct().joinToString(", "))
+        }
+        if (fpsHits.isNotEmpty()) {
+            parts += loc.getString(R.string.editor_overlap_fps, fpsHits.distinct().joinToString(", "))
+        }
+        return if (parts.isEmpty()) null else parts.joinToString(" · ")
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     fun rebuildEditorViews() {
         val root = editorOverlay ?: return
@@ -518,10 +594,12 @@ internal class OverlayEditorController(
                     pos.x = AppPreferences.ratioToPercent(cx / host.screenWidth)
                     pos.y = AppPreferences.ratioToPercent(cy / host.screenHeight)
                     lineLayer.invalidate()
+                    refreshHudOverlapBanner(host.localizedContext())
                 },
                 onResize = { newSize ->
                     pos.size = 0
                     pos.sizeRatio = newSize.toFloat() / host.screenWidth.coerceAtLeast(1)
+                    refreshHudOverlapBanner(host.localizedContext())
                 },
                 onDelete = {
                     val removed = host.positions.removeAt(idx)
@@ -660,6 +738,7 @@ internal class OverlayEditorController(
         // Render docked Hallmark Darkroom Selected Widget Inspector Bar (ideal for compact small buttons)
         val loc = host.localizedContext()
         addEditorInspectorBar(root, loc)
+        addHudOverlapWarningBanner(root, loc)
 
         // Draggable, collapsible, localized floating key palette window (2-column descriptive cards)
         val paletteW = context.dp(296).coerceAtMost((host.screenWidth - context.dp(24)).coerceAtLeast(context.dp(220)))

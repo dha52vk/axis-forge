@@ -423,5 +423,11 @@ Higher = Heavier Response (typical: 50–80)"</string>
     <string name="backup_section_title">Backup &amp; restore</string>
     <string name="overlay_quick_reset">Reset aim &amp; touches</string>
     <string name="overlay_quick_reset_done">Aim and touches reset</string>
+    <string name="editor_overlap_wasd">Overlaps WASD: %1$s</string>
+    <string name="editor_overlap_fps">Overlaps Look center: %1$s</string>
+    <string name="input_tester_title">Live input &amp; polling tester</string>
+    <string name="input_tester_last_key">Last key</string>
+    <string name="input_tester_polling">Mouse polling</string>
+    <string name="input_tester_hint">Press any key or move your mouse over this window to test.</string>
     <string name="width_hint">Width</string>
 </resources>

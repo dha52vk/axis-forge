@@ -403,5 +403,11 @@ Cao: Nặng hơn (phổ biến: 50–80)"</string>
     <string name="backup_section_title">Sao lưu &amp; khôi phục</string>
     <string name="overlay_quick_reset">Làm tươi tâm &amp; phím</string>
     <string name="overlay_quick_reset_done">Đã làm tươi tâm và phím</string>
+    <string name="editor_overlap_wasd">Đè lên WASD: %1$s</string>
+    <string name="editor_overlap_fps">Đè tâm Look: %1$s</string>
+    <string name="input_tester_title">Kiểm tra phím &amp; tần số chuột</string>
+    <string name="input_tester_last_key">Phím vừa bấm</string>
+    <string name="input_tester_polling">Tần số chuột</string>
+    <string name="input_tester_hint">Bấm phím hoặc di chuột trong khung này để kiểm tra trực tiếp.</string>
     <string name="width_hint">Chiều rộng</string>
 </resources>
