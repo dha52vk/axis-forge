@@ -124,6 +124,37 @@ class FpsLookMathTest {
     }
 
     @Test
+    fun computeStep_batchedPacketsAfterLagDoNotOverResistVelY() {
+        val cfg = FpsCameraConfig(
+            sensitivity = 1.0f,
+            sensitivityY = 1.0f,
+            resistanceRatio = 0f,
+            resistanceRatioY = 50f,
+            mousePollingRate = 250
+        )
+        // 4 packets batched after a 20ms stall (> maxDtY=13ms): fallback uses 4 * 4ms = 16ms
+        val batched = FpsLookMath.computeStep(
+            cfg = cfg, dx = 0, dy = 80, count = 4,
+            currentAimX = 1200f, currentAimY = 540f, aimAnchorX = 1200f,
+            densityDpi = 326, screenWidth = 2400, screenHeight = 1080,
+            fireActive = false, adsActive = false,
+            nowNs = 30_000_000L, lastMouseNs = 10_000_000L, lastMouseYNs = 10_000_000L
+        )
+        // Single-packet fast flick after 20ms idle: fallback uses 1 * 4ms = 4ms -> much stronger resistance
+        val singleFlick = FpsLookMath.computeStep(
+            cfg = cfg, dx = 0, dy = 80, count = 1,
+            currentAimX = 1200f, currentAimY = 540f, aimAnchorX = 1200f,
+            densityDpi = 326, screenWidth = 2400, screenHeight = 1080,
+            fireActive = false, adsActive = false,
+            nowNs = 30_000_000L, lastMouseNs = 10_000_000L, lastMouseYNs = 10_000_000L
+        )
+        assertTrue(
+            "Expected batched 4-packet fallback to resist less than 1-packet flick of same dy",
+            (batched.aimY - 540f) > (singleFlick.aimY - 540f)
+        )
+    }
+
+    @Test
     fun isOutOfBounds_respectsEdgeResetModes() {
         assertFalse(FpsLookMath.isOutOfBounds(0, 10f, 540f, 2400, 1080))
         assertTrue(FpsLookMath.isOutOfBounds(1, 40f, 540f, 2400, 1080))

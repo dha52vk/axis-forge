@@ -158,6 +158,8 @@ internal class FpsAimController(
 
             val (sw, sh) = screenSizeProvider()
             val nowNs = System.nanoTime()
+            val prevX = aimX
+            val prevY = aimY
             val result = FpsLookMath.computeStep(
                 cfg = cfg,
                 dx = dx,
@@ -175,20 +177,25 @@ internal class FpsAimController(
                 lastMouseNs = lastMouseNs,
                 lastMouseYNs = lastMouseYNs
             )
-            aimX = result.aimX
-            aimY = result.aimY
             lastMouseYNs = result.updatedLastMouseYNs
             lastMouseNs = nowNs
 
             if (result.outOfBounds) {
+                val stepDx = result.aimX - prevX
+                val stepDy = result.aimY - prevY
                 val cx = cfg.centerX.takeIf { it > 0 }?.toFloat() ?: (sw * 0.72f)
                 val cy = cfg.centerY.takeIf { it > 0 }?.toFloat() ?: (sh * 0.5f)
-                injector.up(pointerId, aimX, aimY)
+                injector.up(pointerId, prevX, prevY)
                 aimX = cx
                 aimY = cy
                 aimAnchorX = cx
-                injector.down(pointerId, aimX, aimY)
+                injector.down(pointerId, cx, cy)
+                aimX = (cx + stepDx).coerceIn(0f, sw.toFloat())
+                aimY = (cy + stepDy).coerceIn(0f, sh.toFloat())
+                injector.move(pointerId, aimX, aimY)
             } else {
+                aimX = result.aimX
+                aimY = result.aimY
                 injector.move(pointerId, aimX, aimY)
             }
         }
