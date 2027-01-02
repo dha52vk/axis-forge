@@ -467,10 +467,14 @@ static jint native_startGrab(JNIEnv* env, jobject thiz) {
 
                 if (hasRelXY && hasKey && test_bit(BTN_LEFT, keyBits)) {
                     isMouse = true;
-                } else if (hasKey && !hasRelXY &&
-                    test_bit(KEY_A, keyBits) && test_bit(KEY_Z, keyBits) &&
-                    test_bit(KEY_SPACE, keyBits) && test_bit(KEY_ENTER, keyBits)) {
-                    isKeyboard = true;
+                } else if (hasKey && !hasRelXY && !test_bit(BTN_GAMEPAD, keyBits)) {
+                    bool hasWasd = test_bit(KEY_W, keyBits) && test_bit(KEY_A, keyBits) &&
+                        test_bit(KEY_S, keyBits) && test_bit(KEY_D, keyBits);
+                    bool hasNumCluster = test_bit(KEY_1, keyBits) && test_bit(KEY_2, keyBits) &&
+                        test_bit(KEY_3, keyBits);
+                    if (hasWasd || hasNumCluster) {
+                        isKeyboard = true;
+                    }
                 }
             }
         }
