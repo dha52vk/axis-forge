@@ -153,6 +153,7 @@ object ProfileBuilder {
                 .let { if (EvdevKeyMapper.normalize(it) == "BTN_LEFT") "" else it },
             mapperToggleKey = kp.getString(KeyPositionManager.mapperToggleKey(pkg, slot), "").orEmpty(),
             mappingSwitchKey = AppPreferences.getSwitchKey(context, pkg),
+            resetAimKey = AppPreferences.getResetAimKey(context, pkg),
             slotSwitchKeys = AppPreferences.getAllSlotSwitchKeys(context, pkg),
             autoTaps = autoTaps,
             macros = macros,

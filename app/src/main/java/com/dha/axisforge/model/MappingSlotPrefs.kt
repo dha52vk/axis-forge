@@ -67,6 +67,13 @@ object MappingSlotPrefs {
         AppPreferences.mappingSlotsPrefs(context).edit().putString("switch_key_$pkg", key).apply()
     }
 
+    fun getResetAimKey(context: Context, pkg: String): String =
+        AppPreferences.mappingSlotsPrefs(context).getString("reset_aim_key_$pkg", "").orEmpty()
+
+    fun setResetAimKey(context: Context, pkg: String, key: String) {
+        AppPreferences.mappingSlotsPrefs(context).edit().putString("reset_aim_key_$pkg", key).apply()
+    }
+
     fun getSlotSwitchKey(context: Context, pkg: String, slot: Int): String =
         AppPreferences.keyPositionsPrefs(context)
             .getString(KeyPositionManager.slotKey(pkg, "slot_switch_key", slot), "")

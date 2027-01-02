@@ -199,76 +199,81 @@ object OverlayEngineSettingsDialog {
         tabInput.addView(swShift.view)
 
         var pendingSwitchKey = AppPreferences.getSwitchKey(appCtx, pkg)
-        val switchKeyRow = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44))
-                .apply { topMargin = dp(4) }
-        }
-        switchKeyRow.addView(TextView(ctx).apply {
-            text = loc.getString(R.string.menu_switch_mapping)
-            setTextColor(palette.textPrimary)
-            textSize = 13f
-            typeface = mediumType
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        val switchKeySeg = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = palette.makeCardBg(palette.bgElevated, 0, palette.strokeSubtle, 1)
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(36))
-        }
-        val switchKeyBtn = TextView(ctx).apply {
-            textSize = 12f
-            typeface = Typeface.MONOSPACE
-            fontFeatureSettings = "tnum"
-            gravity = Gravity.CENTER
-            minWidth = dp(76)
-            setPadding(dp(12), 0, dp(12), 0)
-            isClickable = true
-            isFocusable = true
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT)
-        }
-        val switchKeyDivider = View(ctx).apply {
-            setBackgroundColor(palette.strokeSubtle)
-            layoutParams = LinearLayout.LayoutParams(dp(1), LinearLayout.LayoutParams.MATCH_PARENT)
-        }
-        val switchKeyClear = ImageView(ctx).apply {
-            setImageResource(R.drawable.ic_af_close)
-            setColorFilter(palette.textMuted)
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-            contentDescription = loc.getString(R.string.remove)
-            isClickable = true
-            isFocusable = true
-            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
-        }
-        fun refreshSwitchKeyUi() {
-            val hasKey = pendingSwitchKey.isNotEmpty()
-            switchKeyBtn.text = if (hasKey) {
-                EvdevKeyMapper.toShortLabel(pendingSwitchKey)
-            } else {
-                loc.getString(R.string.switch_mapping_key_unset)
+        var pendingResetAimKey = AppPreferences.getResetAimKey(appCtx, pkg)
+        fun addKeyBindRow(labelRes: Int, initialKey: String, onChanged: (String) -> Unit) {
+            var currentKey = initialKey
+            val row = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44))
+                    .apply { topMargin = dp(4) }
             }
-            switchKeyBtn.setTextColor(if (hasKey) palette.accentPrimary else palette.textMuted)
-            switchKeyDivider.visibility = if (hasKey) View.VISIBLE else View.GONE
-            switchKeyClear.visibility = if (hasKey) View.VISIBLE else View.GONE
-        }
-        switchKeyBtn.setOnClickListener {
-            host.showKeyCaptureDialog(loc.getString(R.string.menu_switch_mapping), allowLeftClick = false) { newKey ->
-                pendingSwitchKey = newKey
-                refreshSwitchKeyUi()
+            row.addView(TextView(ctx).apply {
+                text = loc.getString(labelRes)
+                setTextColor(palette.textPrimary)
+                textSize = 13f
+                typeface = mediumType
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            val seg = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = palette.makeCardBg(palette.bgElevated, 0, palette.strokeSubtle, 1)
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(36))
             }
+            val keyBtn = TextView(ctx).apply {
+                textSize = 12f
+                typeface = Typeface.MONOSPACE
+                fontFeatureSettings = "tnum"
+                gravity = Gravity.CENTER
+                minWidth = dp(76)
+                setPadding(dp(12), 0, dp(12), 0)
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT)
+            }
+            val divider = View(ctx).apply {
+                setBackgroundColor(palette.strokeSubtle)
+                layoutParams = LinearLayout.LayoutParams(dp(1), LinearLayout.LayoutParams.MATCH_PARENT)
+            }
+            val clearBtn = ImageView(ctx).apply {
+                setImageResource(R.drawable.ic_af_close)
+                setColorFilter(palette.textMuted)
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+                contentDescription = loc.getString(R.string.remove)
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+            }
+            fun refreshUi() {
+                val hasKey = currentKey.isNotEmpty()
+                keyBtn.text = if (hasKey) EvdevKeyMapper.toShortLabel(currentKey)
+                else loc.getString(R.string.switch_mapping_key_unset)
+                keyBtn.setTextColor(if (hasKey) palette.accentPrimary else palette.textMuted)
+                divider.visibility = if (hasKey) View.VISIBLE else View.GONE
+                clearBtn.visibility = if (hasKey) View.VISIBLE else View.GONE
+            }
+            keyBtn.setOnClickListener {
+                host.showKeyCaptureDialog(loc.getString(labelRes), allowLeftClick = false) { newKey ->
+                    currentKey = newKey
+                    onChanged(newKey)
+                    refreshUi()
+                }
+            }
+            clearBtn.setOnClickListener {
+                currentKey = ""
+                onChanged("")
+                refreshUi()
+            }
+            refreshUi()
+            seg.addView(keyBtn)
+            seg.addView(divider)
+            seg.addView(clearBtn)
+            row.addView(seg)
+            tabInput.addView(row)
         }
-        switchKeyClear.setOnClickListener {
-            pendingSwitchKey = ""
-            refreshSwitchKeyUi()
-        }
-        refreshSwitchKeyUi()
-        switchKeySeg.addView(switchKeyBtn)
-        switchKeySeg.addView(switchKeyDivider)
-        switchKeySeg.addView(switchKeyClear)
-        switchKeyRow.addView(switchKeySeg)
-        tabInput.addView(switchKeyRow)
+        addKeyBindRow(R.string.menu_switch_mapping, pendingSwitchKey) { pendingSwitchKey = it }
+        addKeyBindRow(R.string.overlay_quick_reset, pendingResetAimKey) { pendingResetAimKey = it }
 
         // TAB 1: DISPLAY & HUD
         val swFps = makeSwitchRow(R.string.show_fps, AppPreferences.getShowFps(appCtx, pkg))
@@ -401,6 +406,7 @@ object OverlayEngineSettingsDialog {
             AppPreferences.setRandomJoystickLevel(appCtx, pkg, seekJoyRand.progress)
             AppPreferences.setShiftWasdMode(appCtx, pkg, swShift.isChecked)
             AppPreferences.setSwitchKey(appCtx, pkg, pendingSwitchKey)
+            AppPreferences.setResetAimKey(appCtx, pkg, pendingResetAimKey)
             AppPreferences.setShowFps(appCtx, pkg, swFps.isChecked)
             AppPreferences.setShowMappingName(appCtx, pkg, swMappingName.isChecked)
             AppPreferences.setShowBatteryTemp(appCtx, pkg, swTemp.isChecked)

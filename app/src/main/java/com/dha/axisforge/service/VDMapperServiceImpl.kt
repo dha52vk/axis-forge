@@ -609,6 +609,15 @@ class VDMapperServiceImpl @androidx.annotation.Keep constructor() :
             setMapperPaused(!paused)
             return
         }
+        if (profile.resetAimKey.isNotEmpty() &&
+            EvdevKeyMapper.normalize(profile.resetAimKey) == keyName
+        ) {
+            if (pressed) {
+                prepareMappingSwitch()
+                resetAimAfterMappingSwitch()
+            }
+            return
+        }
         if (pressed && profile.mappingSwitchKey.isNotEmpty() &&
             EvdevKeyMapper.normalize(profile.mappingSwitchKey) == keyName
         ) {

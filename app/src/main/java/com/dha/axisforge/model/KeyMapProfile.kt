@@ -15,6 +15,7 @@ data class KeyMapProfile(
     val hideOverlayKey: String = "",
     val mapperToggleKey: String = "",
     val mappingSwitchKey: String = "",
+    val resetAimKey: String = "",
     val slotSwitchKeys: Map<Int, String> = emptyMap(),
     val autoTaps: List<AutoTapConfig> = emptyList(),
     val macros: List<MacroConfig> = emptyList(),
@@ -34,6 +35,7 @@ data class KeyMapProfile(
         put("hideOverlayKey", hideOverlayKey)
         put("mapperToggleKey", mapperToggleKey)
         put("mappingSwitchKey", mappingSwitchKey)
+        put("resetAimKey", resetAimKey)
         put("slotSwitchKeys", JSONObject().apply {
             slotSwitchKeys.forEach { (slot, key) ->
                 if (slot > 0 && key.isNotEmpty()) put(slot.toString(), key)
@@ -106,6 +108,7 @@ data class KeyMapProfile(
                 hideOverlayKey = json.optString("hideOverlayKey", ""),
                 mapperToggleKey = json.optString("mapperToggleKey", ""),
                 mappingSwitchKey = json.optString("mappingSwitchKey", ""),
+                resetAimKey = json.optString("resetAimKey", ""),
                 slotSwitchKeys = slotSwitchKeys,
                 autoTaps = autoTaps,
                 macros = macros,

@@ -104,6 +104,8 @@ object AppPreferences {
     fun setSlotCount(context: Context, pkg: String, count: Int) = MappingSlotPrefs.setSlotCount(context, pkg, count)
     fun getSwitchKey(context: Context, pkg: String): String = MappingSlotPrefs.getSwitchKey(context, pkg)
     fun setSwitchKey(context: Context, pkg: String, key: String) = MappingSlotPrefs.setSwitchKey(context, pkg, key)
+    fun getResetAimKey(context: Context, pkg: String): String = MappingSlotPrefs.getResetAimKey(context, pkg)
+    fun setResetAimKey(context: Context, pkg: String, key: String) = MappingSlotPrefs.setResetAimKey(context, pkg, key)
     fun getSlotSwitchKey(context: Context, pkg: String, slot: Int): String = MappingSlotPrefs.getSlotSwitchKey(context, pkg, slot)
     fun setSlotSwitchKey(context: Context, pkg: String, slot: Int, key: String) = MappingSlotPrefs.setSlotSwitchKey(context, pkg, slot, key)
     fun getAllSlotSwitchKeys(context: Context, pkg: String): Map<Int, String> = MappingSlotPrefs.getAllSlotSwitchKeys(context, pkg)
